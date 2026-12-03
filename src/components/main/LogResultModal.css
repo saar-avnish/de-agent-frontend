@@ -1,0 +1,138 @@
+.log-modal-dialog {
+  max-width: 860px;
+  height: min(82vh, 720px);
+}
+
+.log-modal-icon {
+  color: var(--accent-sky);
+}
+
+.log-modal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.log-modal-tabs {
+  flex-shrink: 0;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.45rem 1.15rem 0 1.15rem;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.log-tab-btn {
+  padding: 0.45rem 0.8rem;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.log-tab-btn:hover {
+  color: var(--text-primary);
+}
+
+.log-tab-btn.active {
+  color: var(--accent-sky);
+  border-bottom-color: var(--accent-sky);
+}
+
+.log-modal-body {
+  background: var(--bg-editor);
+}
+
+.log-trace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.log-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  padding: 0.55rem 0.75rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 0.45rem;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.log-summary-strip code {
+  color: var(--accent-sky);
+}
+
+.log-stage-card {
+  padding: 0.85rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.log-stage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.86rem;
+}
+
+.log-stage-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.log-error-box {
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.4rem;
+  background: rgba(244, 63, 94, 0.13);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #fda4af;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  white-space: pre-wrap;
+}
+
+.log-code-block {
+  background: #070b13;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.4rem;
+  padding: 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: #cbd5e1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  max-height: 260px;
+}
+
+.log-code-block--tall {
+  max-height: none;
+  height: 100%;
+}
+
+.log-runtime-msg {
+  font-size: 0.82rem;
+  color: #34d399;
+}
+
+.log-empty-state {
+  padding: 2rem;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}

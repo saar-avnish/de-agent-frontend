@@ -1,10 +1,39 @@
-export type ModelLayer = 'staging' | 'intermediate' | 'mart';
+// Backend Domain & Contract DTOs (exact match to de-agent-backend schemas)
+
+export type ModelLayer =
+  | 'bronze'
+  | 'silver'
+  | 'gold'
+  | 'platinum'
+  | 'staging'
+  | 'intermediate'
+  | 'mart';
+
+export type KimballType =
+  | 'source_mirror'
+  | 'staging'
+  | 'intermediate'
+  | 'dimension'
+  | 'fact'
+  | 'bridge'
+  | 'aggregate'
+  | 'obt';
+
+export type ColumnRole =
+  | 'primary_key'
+  | 'foreign_key'
+  | 'natural_key'
+  | 'measure'
+  | 'attribute'
+  | 'audit_timestamp';
+
 export type ScdType = 'type_0' | 'type_1' | 'type_2';
 
 export interface ColumnSpec {
   name: string;
   data_type: string;
   description?: string;
+  column_role?: ColumnRole;
   is_pii?: boolean;
   pii_type?: string;
   data_tests?: string[];
@@ -30,6 +59,8 @@ export interface TddFixtureSpec {
 export interface ModelSpec {
   name: string;
   layer: ModelLayer;
+  sub_layer?: string | null;
+  kimball_type?: KimballType;
   domain: string;
   estimated_row_count: number;
   row_count?: number;
@@ -80,6 +111,7 @@ export interface ExecutionReport {
   success: boolean;
   short_circuited: boolean;
   stages: StageTrace[];
+  gate_3?: StageTrace | null;
   artifacts: Record<string, any>;
   timestamp: string;
 }
@@ -102,9 +134,80 @@ export interface RuntimeConfig {
   message: string;
 }
 
+export interface DbtInitResponse {
+  project_name: string;
+  warehouse: string;
+  workspace_dir: string;
+  status: string;
+  message: string;
+}
+
 export interface HealthStatus {
   status: string;
   service: string;
   stage_max: string;
   stages: string[];
+}
+
+// IDE Workbench Types
+
+export type WorkspaceViewMode = 'code' | 'lineage' | 'diagnostics';
+
+export type MedallionTier = 'source' | 'bronze' | 'silver' | 'gold' | 'platinum';
+
+export interface FileTreeNode {
+  id: string;
+  name: string;
+  path: string;
+  type: 'folder' | 'file';
+  category?: 'blueprint' | 'yaml' | 'sql' | 'manifest' | 'logs' | string;
+  extension?: string;
+  sizeBytes?: number;
+  content?: string;
+  isBlueprint?: boolean;
+  readOnly?: boolean;
+  children?: FileTreeNode[];
+}
+
+export interface EditorTab {
+  id: string;
+  path: string;
+  name: string;
+  language: 'json' | 'yaml' | 'sql' | 'plaintext';
+  isPinned?: boolean;
+  isDirty?: boolean;
+  isReadOnly?: boolean;
+  category?: string;
+  sizeBytes?: number;
+  content: string;
+}
+
+export interface LineageNodeData {
+  id: string;
+  label: string;
+  tier: MedallionTier;
+  layerLabel: string;
+  materialization?: string;
+  strategyName?: string;
+  domain?: string;
+  rowCount?: number;
+  grain?: string[];
+  hasPii?: boolean;
+  tddCount?: number;
+  inCycle?: boolean;
+  isSelected?: boolean;
+  modelSpec?: ModelSpec;
+  sourceSpec?: {
+    sourceName: string;
+    tableName: string;
+    description?: string;
+    columns?: ColumnSpec[];
+  };
+}
+
+export interface LineageNode {
+  id: string;
+  type: string;
+  position: { x: number; y: number };
+  data: LineageNodeData;
 }

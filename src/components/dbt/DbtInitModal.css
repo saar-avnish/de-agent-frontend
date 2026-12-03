@@ -1,0 +1,128 @@
+.dbt-modal-dialog {
+  max-width: 540px;
+}
+
+.dbt-modal-icon {
+  color: var(--accent-cyan);
+}
+
+.dbt-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.dbt-modal-desc {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.dbt-modal-desc code {
+  color: var(--accent-sky);
+  background: rgba(56, 189, 248, 0.1);
+  padding: 0.08rem 0.3rem;
+  border-radius: 0.25rem;
+}
+
+.dbt-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.dbt-form-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.dbt-form-control {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  background: var(--bg-editor);
+  border: 1px solid var(--border-color);
+  border-radius: 0.4rem;
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  outline: none;
+}
+
+.dbt-form-control:focus {
+  border-color: var(--border-focus);
+}
+
+.dbt-option-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.dbt-option-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.55rem 0.65rem;
+  background: var(--bg-editor);
+  border: 1px solid var(--border-color);
+  border-radius: 0.45rem;
+  color: var(--text-secondary);
+  text-align: left;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.dbt-option-card strong {
+  font-size: 0.82rem;
+  color: var(--text-primary);
+}
+
+.dbt-option-card span {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.dbt-option-card:hover {
+  border-color: #3e5273;
+  background: var(--bg-card-hover);
+}
+
+.dbt-option-card.selected {
+  border-color: var(--accent-cyan);
+  background: rgba(6, 182, 212, 0.12);
+}
+
+.dbt-status-banner {
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.4rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.dbt-status-banner--ok {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #34d399;
+}
+
+.dbt-status-banner--err {
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #fda4af;
+}
+
+.dbt-modal-footer {
+  justify-content: space-between;
+}
+
+.dbt-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}

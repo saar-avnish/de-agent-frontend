@@ -1,9 +1,10 @@
 import {
-  PlannerContract,
+  DbtInitResponse,
   ExecutionReport,
-  WorkspaceFile,
   HealthStatus,
+  PlannerContract,
   RuntimeConfig,
+  WorkspaceFile,
 } from '../types';
 
 const ENV_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
@@ -33,14 +34,14 @@ export const apiClient = {
     return res.json();
   },
 
-  async initDbtWorkspace(projectName: string, warehouse: string): Promise<any> {
+  async initDbtWorkspace(projectName: string, warehouse: string): Promise<DbtInitResponse> {
     const res = await fetch(`${API_BASE}/dbt/init`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ project_name: projectName, warehouse }),
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: 'Failed to initialize dbt' }));
+      const err = await res.json().catch(() => ({ detail: 'Failed to initialize dbt runtime' }));
       throw new Error(err.detail || 'dbt init failed');
     }
     return res.json();
@@ -66,6 +67,26 @@ export const apiClient = {
     return res.json();
   },
 
+  async runStagesToStage3(
+    planner: PlannerContract,
+    manifestModels?: Record<string, any>
+  ): Promise<ExecutionReport> {
+    const res = await fetch(`${API_BASE}/stages/run-to-stage-3`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        planner,
+        manifest_models: manifestModels,
+      }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: 'Stage 1 -> 3 pipeline execution failed' }));
+      throw new Error(err.detail || 'Stage 3 run failed');
+    }
+    return res.json();
+  },
+
   async getLatestExecution(): Promise<ExecutionReport> {
     const res = await fetch(`${API_BASE}/stages/executions/latest`);
     if (!res.ok) {
@@ -75,8 +96,8 @@ export const apiClient = {
     return res.json();
   },
 
-  async getExecution(execId: string): Promise<ExecutionReport> {
-    const res = await fetch(`${API_BASE}/stages/executions/${execId}`);
+  async getExecution(executionId: string): Promise<ExecutionReport> {
+    const res = await fetch(`${API_BASE}/stages/executions/${encodeURIComponent(executionId)}`);
     if (!res.ok) {
       const err = await res.json().catch(() => ({ detail: 'Execution not found' }));
       throw new Error(err.detail || 'Execution not found');
@@ -84,8 +105,10 @@ export const apiClient = {
     return res.json();
   },
 
-  async getExecutionArtifacts(execId: string): Promise<{ execution_id: string; count: number; artifacts: WorkspaceFile[] }> {
-    const res = await fetch(`${API_BASE}/stages/executions/${execId}/artifacts`);
+  async getExecutionArtifacts(
+    executionId: string
+  ): Promise<{ execution_id: string; count: number; artifacts: WorkspaceFile[] }> {
+    const res = await fetch(`${API_BASE}/stages/executions/${encodeURIComponent(executionId)}/artifacts`);
     if (!res.ok) {
       throw new Error('Failed to fetch execution artifacts');
     }

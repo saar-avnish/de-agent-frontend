@@ -1,0 +1,17 @@
+.confirm-modal-dialog {
+  max-width: 440px;
+}
+
+.confirm-icon--danger {
+  color: var(--accent-rose);
+}
+
+.confirm-icon--info {
+  color: var(--accent-sky);
+}
+
+.confirm-modal-message {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}

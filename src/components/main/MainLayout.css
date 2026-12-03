@@ -1,0 +1,157 @@
+.main-layout {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-primary);
+}
+
+/* Top IDE Command Bar */
+.ide-topbar {
+  height: var(--topbar-height);
+  min-height: var(--topbar-height);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0 0.9rem;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  min-width: 0;
+}
+
+.ide-topbar-left,
+.ide-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.ide-topbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 800;
+  font-size: 0.92rem;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ide-topbar-bolt {
+  color: var(--accent-sky);
+}
+
+.ide-health-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 9999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ide-exec-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  min-width: 0;
+}
+
+.ide-exec-id-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.16rem 0.45rem;
+  background: var(--bg-editor);
+  border: 1px solid var(--border-color);
+  border-radius: 0.35rem;
+  font-size: 0.72rem;
+  color: var(--accent-sky);
+  max-width: 148px;
+}
+
+.ide-exec-id-chip code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ide-mini-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  padding: 0.1rem;
+  border-radius: 0.2rem;
+}
+
+.ide-mini-icon-btn:hover {
+  color: var(--text-primary);
+}
+
+.ide-gate-btn {
+  cursor: pointer;
+}
+
+.ide-gate-btn:hover {
+  filter: brightness(1.15);
+}
+
+.ide-exec-lookup-form {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.ide-exec-lookup-input {
+  width: 110px;
+  padding: 0.3rem 0.5rem;
+  background: var(--bg-editor);
+  border: 1px solid var(--border-color);
+  border-radius: 0.36rem;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  outline: none;
+}
+
+.ide-exec-lookup-input:focus {
+  border-color: var(--border-focus);
+}
+
+.ide-lookup-err {
+  font-size: 0.7rem;
+  color: #fb7185;
+  white-space: nowrap;
+}
+
+.ide-runtime-btn {
+  border-color: rgba(6, 182, 212, 0.4);
+  background: rgba(6, 182, 212, 0.08);
+  font-size: 0.74rem;
+}
+
+/* 3-Pane IDE Workbench Body */
+.ide-workbench-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}

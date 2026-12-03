@@ -1,0 +1,169 @@
+import React, { useMemo } from 'react';
+import ReactFlow, { Background, Controls, Edge, Node } from 'reactflow';
+import 'reactflow/dist/style.css';
+import { GitFork, ArrowLeft } from 'lucide-react';
+import { ExecutionReport, LineageNodeData, PlannerContract } from '../../types';
+import { applyDagreLayout, buildPlannerDag, DAG_NODE_TYPES } from './GraphView';
+import './LineageGraph.css';
+
+interface LineageGraphProps {
+  planner: PlannerContract | null;
+  report: ExecutionReport | null;
+  focusedModelName: string | null;
+  selectedNodeId: string | null;
+  onChangeFocusedModel: (modelName: string) => void;
+  onBackToFullDag: () => void;
+  onSelectNode: (nodeData: LineageNodeData) => void;
+}
+
+export const LineageGraph: React.FC<LineageGraphProps> = ({
+  planner,
+  report,
+  focusedModelName,
+  selectedNodeId,
+  onChangeFocusedModel,
+  onBackToFullDag,
+  onSelectNode,
+}) => {
+  const fullDag = useMemo(
+    () => buildPlannerDag(planner, selectedNodeId, report),
+    [planner, selectedNodeId, report]
+  );
+
+  const models = planner?.models || [];
+  const activeModel =
+    models.find((m) => m.name === focusedModelName)?.name ||
+    models[0]?.name ||
+    null;
+
+  const { subNodes, subEdges, cycleAlert } = useMemo(() => {
+    if (!activeModel || fullDag.nodes.length === 0) {
+      return { subNodes: [] as Node<LineageNodeData>[], subEdges: [] as Edge[], cycleAlert: false };
+    }
+
+    const focusId = `model:${activeModel}`;
+    const includedIds = new Set<string>([focusId]);
+
+    // Traverse upstream ancestors
+    const upstreamQueue = [focusId];
+    while (upstreamQueue.length > 0) {
+      const curr = upstreamQueue.shift()!;
+      for (const e of fullDag.edges) {
+        if (e.target === curr && !includedIds.has(e.source)) {
+          includedIds.add(e.source);
+          upstreamQueue.push(e.source);
+        }
+      }
+    }
+
+    // Traverse downstream descendants
+    const downstreamQueue = [focusId];
+    const visitedDown = new Set<string>([focusId]);
+    while (downstreamQueue.length > 0) {
+      const curr = downstreamQueue.shift()!;
+      for (const e of fullDag.edges) {
+        if (e.source === curr) {
+          includedIds.add(e.target);
+          if (!visitedDown.has(e.target)) {
+            visitedDown.add(e.target);
+            downstreamQueue.push(e.target);
+          }
+        }
+      }
+    }
+
+    const filteredNodes = fullDag.nodes
+      .filter((n) => includedIds.has(n.id))
+      .map((n) => ({
+        ...n,
+        data: {
+          ...n.data,
+          isSelected: n.id === focusId || n.id === selectedNodeId,
+        },
+      }));
+
+    const filteredEdges = fullDag.edges.filter(
+      (e) => includedIds.has(e.source) && includedIds.has(e.target)
+    );
+
+    const hasCycle = filteredNodes.some((n) => n.data.inCycle);
+    const layouted = applyDagreLayout(filteredNodes, filteredEdges, fullDag.cycleEdgeIds);
+    return { subNodes: layouted, subEdges: filteredEdges, cycleAlert: hasCycle };
+  }, [activeModel, fullDag, selectedNodeId]);
+
+  if (!planner || models.length === 0) {
+    return (
+      <div className="graph-empty-state">
+        <h3>No Models Available for Lineage Inspection</h3>
+        <p>Define at least one model in <code>planner.json</code> to trace upstream sources and downstream marts.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="lineage-wrapper">
+      <div className="lineage-toolbar">
+        <div className="lineage-toolbar-left">
+          <button
+            type="button"
+            className="ide-btn"
+            onClick={onBackToFullDag}
+            title="Switch to Full Project Medallion DAG"
+          >
+            <ArrowLeft size={13} />
+            <span>Full Project DAG</span>
+          </button>
+
+          <div className="lineage-model-picker">
+            <GitFork size={13} className="lineage-icon" />
+            <span>Focus Model:</span>
+            <select
+              className="lineage-select"
+              value={activeModel || ''}
+              onChange={(e) => onChangeFocusedModel(e.target.value)}
+              aria-label="Focused Lineage Model"
+            >
+              {models.map((m) => (
+                <option key={m.name} value={m.name}>
+                  {m.name} ({m.layer})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="lineage-toolbar-right">
+          {cycleAlert && (
+            <span className="ide-badge badge-failed">
+              ⚠ Circular Dependency Highlighted in Red
+            </span>
+          )}
+          <span className="lineage-count-pill">
+            {subNodes.length} nodes • {subEdges.length} edges
+          </span>
+        </div>
+      </div>
+
+      <div className="graph-flow-area">
+        <ReactFlow
+          nodes={subNodes}
+          edges={subEdges}
+          nodeTypes={DAG_NODE_TYPES}
+          fitView
+          fitViewOptions={{ padding: 0.25 }}
+          minZoom={0.3}
+          maxZoom={1.75}
+          onNodeClick={(_, node) => {
+            onSelectNode(node.data);
+            if (node.data.modelSpec) {
+              onChangeFocusedModel(node.data.modelSpec.name);
+            }
+          }}
+        >
+          <Background color="#1e293b" gap={18} size={1} />
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </div>
+    </div>
+  );
+};
