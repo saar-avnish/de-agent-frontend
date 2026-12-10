@@ -155,3 +155,87 @@
   flex-direction: row;
   overflow: hidden;
 }
+
+/* RBAC role & upstream layer selector */
+.ide-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.14rem 0.5rem 0.14rem 0.45rem;
+  border-radius: 9999px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ide-role-pill--admin { border-color: rgba(245, 158, 11, 0.55); color: #fbbf24; }
+.ide-role-pill--maintainer { border-color: rgba(129, 140, 248, 0.55); color: #a5b4fc; }
+.ide-role-pill--contributor { border-color: rgba(16, 185, 129, 0.5); color: #34d399; }
+.ide-role-pill--viewer { border-color: rgba(100, 116, 139, 0.55); color: #94a3b8; }
+
+.ide-role-select {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+  padding: 0;
+}
+
+.ide-role-select option {
+  background: var(--bg-panel);
+  color: var(--text-primary);
+}
+
+.ide-role-select:focus-visible {
+  text-decoration: underline;
+}
+
+.ide-role-layers {
+  padding-left: 0.32rem;
+  border-left: 1px solid var(--border-color);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* G4 gate: awaiting admin approval */
+.ide-gate-btn.badge-awaiting {
+  animation: g4-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes g4-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+  50% { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); }
+}
+
+/* Stage 4 release controls */
+.ide-stage4-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-left: 0.5rem;
+  border-left: 1px solid var(--border-color);
+  flex-shrink: 0;
+}
+
+@media (max-width: 1680px) {
+  .ide-btn-collapsible > span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ide-gate-btn.badge-awaiting {
+    animation: none;
+  }
+}

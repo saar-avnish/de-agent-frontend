@@ -452,3 +452,90 @@
   line-height: 1.48;
   white-space: pre;
 }
+
+/* Stage 4: RBAC Production Approval & GitOps Release card */
+.diag-stage4-card {
+  border-color: rgba(245, 158, 11, 0.35);
+  box-shadow: inset 3px 0 0 rgba(245, 158, 11, 0.7);
+}
+
+.stage4-icon {
+  color: var(--accent-amber);
+}
+
+.stage4-approval-form {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.stage4-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  min-width: 160px;
+}
+
+.stage4-field--wide {
+  flex: 1;
+  min-width: 260px;
+}
+
+.stage4-field input {
+  width: 100%;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.stage4-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.stage4-approve-btn:not(:disabled) {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  border-color: rgba(245, 158, 11, 0.6);
+  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.25);
+}
+
+.stage4-approve-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #b45309 0%, #92400e 100%);
+}
+
+.stage4-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.38rem;
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #fda4af;
+  font-size: 0.76rem;
+}
+
+.stage4-pr-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.76rem;
+  flex-wrap: wrap;
+}
+
+.stage4-pr-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.stage4-pr-preview .diag-sql-preview {
+  max-height: 360px;
+  overflow: auto;
+}

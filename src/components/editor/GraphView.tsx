@@ -76,6 +76,79 @@ export interface DagBuildOutput {
 const NODE_WIDTH = 228;
 const NODE_HEIGHT = 84;
 
+/** Lineage highlight palette for the selected node's directly connected edges. */
+export const LINEAGE_COLORS = {
+  upstream: '#f59e0b',
+  downstream: '#10b981',
+  base: '#38bdf8',
+  cycle: '#f43f5e',
+} as const;
+
+/**
+ * Applies click-selection lineage styling (pure: returns new node/edge arrays).
+ * Incoming edges into the selected node are amber (upstream), outgoing edges green (downstream),
+ * both animated and thickened; nodes that are neither selected nor directly adjacent are dimmed.
+ * Cycle edges keep their red error styling so a selection never hides a DAG violation.
+ */
+export function applySelectionHighlight(
+  nodes: Node<LineageNodeData>[],
+  edges: Edge[],
+  selectedNodeId: string | null
+): { nodes: Node<LineageNodeData>[]; edges: Edge[] } {
+  const hasSelection = Boolean(selectedNodeId) && nodes.some((n) => n.id === selectedNodeId);
+  if (!hasSelection) {
+    return {
+      nodes: nodes.map((n) => ({ ...n, data: { ...n.data, isSelected: false, isDimmed: false } })),
+      edges,
+    };
+  }
+
+  const adjacent = new Set<string>([selectedNodeId as string]);
+  for (const e of edges) {
+    if (e.target === selectedNodeId) adjacent.add(e.source);
+    if (e.source === selectedNodeId) adjacent.add(e.target);
+  }
+
+  const styledNodes = nodes.map((n) => ({
+    ...n,
+    data: {
+      ...n.data,
+      isSelected: n.id === selectedNodeId,
+      isDimmed: !adjacent.has(n.id),
+    },
+  }));
+
+  const styledEdges = edges.map((e): Edge => {
+    const isUpstream = e.target === selectedNodeId;
+    const isDownstream = e.source === selectedNodeId;
+    const isCycle = Boolean((e.data as { isCycle?: boolean } | undefined)?.isCycle);
+
+    if (!isUpstream && !isDownstream) {
+      return { ...e, zIndex: 0, style: { ...e.style, opacity: 0.22 } };
+    }
+
+    const color = isCycle
+      ? LINEAGE_COLORS.cycle
+      : isUpstream
+        ? LINEAGE_COLORS.upstream
+        : LINEAGE_COLORS.downstream;
+    return {
+      ...e,
+      animated: true,
+      zIndex: 10,
+      markerEnd: { type: MarkerType.ArrowClosed, color },
+      style: {
+        ...e.style,
+        stroke: color,
+        strokeWidth: 2.6,
+        opacity: 1,
+      },
+    };
+  });
+
+  return { nodes: styledNodes, edges: styledEdges };
+}
+
 export function applyDagreLayout(
   rawNodes: Node<LineageNodeData>[],
   rawEdges: Edge[],
@@ -335,16 +408,17 @@ export function buildPlannerDag(
     const isCycle = cycleEdgeIds.has(e.id);
     return {
       ...e,
+      data: { isCycle },
       animated: isCycle,
       label: isCycle ? 'CYCLE' : undefined,
       labelStyle: isCycle ? { fill: '#fda4af', fontWeight: 700, fontSize: 10 } : undefined,
       labelBgStyle: isCycle ? { fill: '#4c0519', fillOpacity: 0.9 } : undefined,
       markerEnd: {
         type: MarkerType.ArrowClosed,
-        color: isCycle ? '#f43f5e' : '#38bdf8',
+        color: isCycle ? LINEAGE_COLORS.cycle : LINEAGE_COLORS.base,
       },
       style: {
-        stroke: isCycle ? '#f43f5e' : '#38bdf8',
+        stroke: isCycle ? LINEAGE_COLORS.cycle : LINEAGE_COLORS.base,
         strokeWidth: isCycle ? 2.4 : 1.6,
         strokeDasharray: isCycle ? '5 4' : undefined,
       },
@@ -353,18 +427,28 @@ export function buildPlannerDag(
 
   const nodesArray = Array.from(nodeMap.values());
   const layoutedNodes = applyDagreLayout(nodesArray, styledEdges, cycleEdgeIds);
+  const highlighted = applySelectionHighlight(layoutedNodes, styledEdges, selectedNodeId);
 
-  return { nodes: layoutedNodes, edges: styledEdges, cycleNodeIds, cycleEdgeIds };
+  return { nodes: highlighted.nodes, edges: highlighted.edges, cycleNodeIds, cycleEdgeIds };
 }
 
 export const MedallionNodeCard: React.FC<NodeProps<LineageNodeData>> = ({ data }) => {
   return (
     <div
-      className={`dag-node dag-node--${data.tier} ${data.isSelected ? 'dag-node--selected' : ''} ${
-        data.inCycle ? 'dag-node--cycle' : ''
-      }`}
+      className={[
+        'dag-node',
+        `dag-node--${data.tier}`,
+        data.isSelected ? 'dag-node--selected' : '',
+        data.isDimmed ? 'dag-node--dimmed' : '',
+        data.inCycle ? 'dag-node--cycle' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      aria-selected={Boolean(data.isSelected)}
     >
       <Handle type="target" position={Position.Left} className="dag-handle" />
+
+      {data.isSelected && <span className="dag-selected-pill">SELECTED</span>}
 
       <div className="dag-node-top">
         <span className={`dag-tier-pill dag-tier-pill--${data.tier}`}>
@@ -461,6 +545,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
           )}
         </div>
         <span className="graph-legend-hint">
+          {selectedNodeId ? (
+            <>
+              <i className="legend-line legend-line--upstream" /> Upstream
+              <i className="legend-line legend-line--downstream" /> Downstream •
+            </>
+          ) : null}{' '}
           Click node to inspect • Double-click model for focused lineage
         </span>
       </div>

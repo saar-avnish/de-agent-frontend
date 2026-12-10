@@ -270,3 +270,11 @@
     transform: rotate(360deg);
   }
 }
+
+.sidebar-actions .rbac-locked:has(> .sidebar-action-btn) {
+  flex: 1;
+}
+
+.rbac-locked > .sidebar-action-btn {
+  width: 100%;
+}

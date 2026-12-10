@@ -16,4 +16,6 @@ export interface SidebarProps {
   onFormatJson: () => void;
   onResetBlueprint: () => void;
   onRefreshArtifacts: () => void;
+  canEditPlanner: boolean;
+  canEditProfiles: boolean;
 }

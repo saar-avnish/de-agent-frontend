@@ -1,13 +1,18 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
   Cpu,
   Play,
+  Rocket,
+  Send,
+  ShieldCheck,
   Terminal,
   Zap,
 } from 'lucide-react';
 import { apiClient } from '../../config/api';
+import { DENIED_REASONS, ROLE_LABELS, USER_ROLES } from '../../config/rbac';
+import { getG4Badge, getStage4Eligibility } from '../../config/stage4';
 import {
   ExecutionReport,
   FileTreeNode,
@@ -15,24 +20,34 @@ import {
   LineageNodeData,
   ModelSpec,
   RuntimeConfig,
+  Stage4ApprovalResponse,
+  UserRole,
   WorkspaceViewMode,
 } from '../../types';
 import { DbtInitModal } from '../dbt/DbtInitModal';
 import {
   Editor,
+  Stage4Action,
   useFileTabs,
   usePlannerDraft,
 } from '../editor/Editor';
 import { inferMedallionTier } from '../editor/GraphView';
 import { MetadataSidebar } from '../editor/MetadataSidebar';
 import { ConfirmModal } from './ConfirmModal';
+import { GuardedButton } from './GuardedButton';
 import { LogResultModal } from './LogResultModal';
 import {
   BLUEPRINT_FILE_PATH,
+  PROFILES_FILE_PATH,
   Sidebar,
+  isArtifactReadOnly,
+  normalizeArtifactPath,
   useProjectArtifacts,
 } from './Sidebar';
 import { IdeUiState, loadUiState, saveUiState } from './uiState';
+import { useActorContext } from './useActorContext';
+
+const PROFILES_LOCKED_STATUSES = new Set(['PENDING_APPROVAL', 'APPROVED', 'PROMOTED']);
 import './MainLayout.css';
 
 export const MainLayout: React.FC = () => {
@@ -52,6 +67,24 @@ export const MainLayout: React.FC = () => {
 
   const [selectedNode, setSelectedNode] = useState<LineageNodeData | null>(null);
   const [focusedModelName, setFocusedModelName] = useState<string | null>(null);
+
+  // RBAC caller identity (role switcher drives X-User-Role on every API request)
+  const { actor, role, setRole, rbacStrict, resolvedByBackend } = useActorContext();
+  const perms = actor.permissions;
+  const canEditPlanner = perms.can_edit_planner;
+  const canEditProfiles = perms.can_edit_profiles;
+
+  // profiles.yml save state
+  const [profilesSaving, setProfilesSaving] = useState(false);
+  const [profilesError, setProfilesError] = useState<string | null>(null);
+  const [profilesSavedAt, setProfilesSavedAt] = useState<string | null>(null);
+
+  // Stage 4 promotion / approval state
+  const [stage4Busy, setStage4Busy] = useState<Stage4Action | null>(null);
+  const [stage4Error, setStage4Error] = useState<string | null>(null);
+  const [stage4Release, setStage4Release] = useState<Stage4ApprovalResponse | null>(null);
+  const [targetBranch, setTargetBranch] = useState('main');
+  const [commitMessage, setCommitMessage] = useState('');
 
   const [isDbtModalOpen, setIsDbtModalOpen] = useState(false);
   const [isLogsModalOpen, setIsLogsModalOpen] = useState(false);
@@ -96,7 +129,9 @@ export const MainLayout: React.FC = () => {
     setActiveTabPath,
     openFileTab,
     closeTab,
-  } = useFileTabs(plannerText, plannerDirty, artifacts);
+    updateTabContent,
+    markTabSaved,
+  } = useFileTabs(plannerText, plannerDirty, artifacts, { canEditPlanner, canEditProfiles });
 
   // Persist UI panel state changes
   const updateUiState = useCallback((patch: Partial<IdeUiState>) => {
@@ -126,6 +161,35 @@ export const MainLayout: React.FC = () => {
   useEffect(() => {
     apiClient.getRuntimeConfig().then(setRuntimeConfig).catch(() => {});
     apiClient.getLatestExecution().then(setExecutionReport).catch(() => {});
+  }, []);
+
+  // Role switch: re-read the active execution and its artifacts, since the backend masks PII
+  // per role (can_view_unmasked_pii) and the previous role's errors no longer apply.
+  const executionIdRef = useRef<string | null>(null);
+  executionIdRef.current = executionReport?.execution_id ?? null;
+  const isFirstRoleRender = useRef(true);
+  useEffect(() => {
+    if (isFirstRoleRender.current) {
+      isFirstRoleRender.current = false;
+      return;
+    }
+    setStage4Error(null);
+    setProfilesError(null);
+    setPipelineError(null);
+    const execId = executionIdRef.current;
+    if (!execId) return;
+    apiClient
+      .getExecution(execId)
+      .then(setExecutionReport)
+      .catch(() => {});
+    refreshArtifacts();
+    // refreshArtifacts is recreated each render; the role is the only trigger here.
+  }, [role]);
+
+  const reloadExecution = useCallback(async (execId: string) => {
+    const fresh = await apiClient.getExecution(execId);
+    setExecutionReport(fresh);
+    return fresh;
   }, []);
 
   const syncModelFocusFromFilePath = useCallback(
@@ -164,6 +228,7 @@ export const MainLayout: React.FC = () => {
   };
 
   const handleUploadFile = (file: File) => {
+    if (!canEditPlanner) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
       const content = String(ev.target?.result ?? '');
@@ -194,6 +259,7 @@ export const MainLayout: React.FC = () => {
   };
 
   const handleResetBlueprint = () => {
+    if (!canEditPlanner) return;
     setConfirmState({
       isOpen: true,
       title: 'Reset planner.json Blueprint?',
@@ -214,12 +280,10 @@ export const MainLayout: React.FC = () => {
 
   const handleOpenArtifactPath = useCallback(
     (filePath: string) => {
-      const normalized = filePath.replace(/\\/g, '/').replace(/^\/+/, '');
-      const matched = artifacts.find(
-        (a) => a.path.replace(/\\/g, '/').replace(/^\/+/, '') === normalized
-      );
+      const normalized = normalizeArtifactPath(filePath);
+      const matched = artifacts.find((a) => normalizeArtifactPath(a.path) === normalized);
       if (!matched) return;
-      const cleanPath = matched.path.replace(/\\/g, '/').replace(/^\/+/, '');
+      const cleanPath = normalizeArtifactPath(matched.path);
       openFileTab({
         id: cleanPath,
         name: matched.name,
@@ -229,21 +293,23 @@ export const MainLayout: React.FC = () => {
         extension: matched.extension,
         sizeBytes: matched.size_bytes,
         content: matched.content,
-        readOnly: true,
+        readOnly: isArtifactReadOnly(cleanPath, { canEditPlanner, canEditProfiles }),
       });
       syncModelFocusFromFilePath(cleanPath);
       updateUiState({ activeViewMode: 'code' });
     },
-    [artifacts, openFileTab, syncModelFocusFromFilePath, updateUiState]
+    [artifacts, openFileTab, syncModelFocusFromFilePath, updateUiState, canEditPlanner, canEditProfiles]
   );
 
   const handleRunPipeline = async () => {
-    if (!parsedPlanner) return;
+    if (!parsedPlanner || !perms.can_run_pipeline) return;
     setRunningPipeline(true);
     setPipelineError(null);
     try {
       const report = await apiClient.runStagesToStage3(parsedPlanner);
       setExecutionReport(report);
+      setStage4Error(null);
+      setProfilesSavedAt(null);
       markClean();
       if (!report.success || report.short_circuited) {
         updateUiState({ activeViewMode: 'diagnostics' });
@@ -254,6 +320,92 @@ export const MainLayout: React.FC = () => {
     } finally {
       setRunningPipeline(false);
     }
+  };
+
+  // ---------------------------------------------------------------- profiles.yml (Maintainer/Admin)
+
+  const promotionStatus = executionReport?.promotion_status || 'NOT_REQUESTED';
+  const profilesSaveBlockedReason = !executionReport
+    ? 'Run Stage 1 → 3 first: profiles.yml overrides are stored per execution'
+    : PROFILES_LOCKED_STATUSES.has(promotionStatus)
+      ? `profiles.yml is locked while the execution is ${promotionStatus.replace(/_/g, ' ')}`
+      : null;
+
+  const handleSaveProfiles = async () => {
+    if (!executionReport || !canEditProfiles || profilesSaveBlockedReason) return;
+    const tab = tabs.find((t) => t.path === PROFILES_FILE_PATH);
+    if (!tab) return;
+    setProfilesSaving(true);
+    setProfilesError(null);
+    try {
+      await apiClient.updateExecutionProfiles(executionReport.execution_id, tab.content);
+      markTabSaved(PROFILES_FILE_PATH, tab.content);
+      setProfilesSavedAt(new Date().toISOString());
+      refreshArtifacts();
+    } catch (err: any) {
+      setProfilesError(err.message || 'Failed to save profiles.yml');
+    } finally {
+      setProfilesSaving(false);
+    }
+  };
+
+  // ---------------------------------------------------------------- Stage 4 (RBAC promotion)
+
+  const stage4Eligibility = getStage4Eligibility(executionReport);
+  const g4Badge = getG4Badge(executionReport);
+
+  const runStage4Action = async (action: Stage4Action, fn: (execId: string) => Promise<void>) => {
+    if (!executionReport) return;
+    const execId = executionReport.execution_id;
+    setStage4Busy(action);
+    setStage4Error(null);
+    try {
+      await fn(execId);
+    } catch (err: any) {
+      setStage4Error(err.message || `Stage 4 ${action} failed`);
+      // The backend may have changed state (e.g. a failed export records gate_4): resync.
+      reloadExecution(execId).catch(() => {});
+    } finally {
+      setStage4Busy(null);
+      updateUiState({ activeViewMode: 'diagnostics' });
+    }
+  };
+
+  const handleRequestPromotion = () => {
+    if (!perms.can_request_promotion || !stage4Eligibility.canRequest) return;
+    runStage4Action('request', async (execId) => {
+      await apiClient.requestStage4Promotion(execId);
+      await reloadExecution(execId);
+    });
+  };
+
+  const handleApproveProduction = () => {
+    if (!executionReport || !perms.can_approve_production || !stage4Eligibility.canApprove) return;
+    const execId = executionReport.execution_id;
+    const branch = targetBranch.trim() || 'main';
+    setConfirmState({
+      isOpen: true,
+      title: 'Approve & Promote to Production?',
+      message: `Run Stage 4 for ${execId} and export the GitOps release PR against "${branch}". This approval is recorded in the audit log under ${actor.user_id} (${ROLE_LABELS[actor.role]}).`,
+      confirmLabel: 'Approve & Promote',
+      onConfirm: () => {
+        setConfirmState((s) => ({ ...s, isOpen: false }));
+        runStage4Action('approve', async (id) => {
+          const release = await apiClient.approveStage4Production(id, branch, commitMessage);
+          setStage4Release(release);
+          await reloadExecution(id);
+          refreshArtifacts();
+        });
+      },
+    });
+  };
+
+  const handleRejectProduction = () => {
+    if (!perms.can_approve_production) return;
+    runStage4Action('reject', async (execId) => {
+      await apiClient.rejectStage4Production(execId, commitMessage || undefined);
+      await reloadExecution(execId);
+    });
   };
 
   const handleExecutionLookup = async (e: React.FormEvent) => {
@@ -319,7 +471,38 @@ export const MainLayout: React.FC = () => {
           <div className="ide-topbar-brand">
             <Zap size={16} className="ide-topbar-bolt" />
             <span>DE-AGENT</span>
-            <span className="ide-badge badge-info">Stage 1–3 IDE</span>
+            <span className="ide-badge badge-info">Stage 1–4 IDE</span>
+          </div>
+
+          <div
+            className={`ide-role-pill ide-role-pill--${role}`}
+            title={[
+              `User: ${actor.user_id}${actor.email ? ` <${actor.email}>` : ''}`,
+              `Role: ${ROLE_LABELS[actor.role]}`,
+              `Upstream chain: ${actor.upstream_layers.join(' → ') || 'direct'}`,
+              `RBAC: ${rbacStrict ? 'strict' : 'permissive'} • ${resolvedByBackend ? 'resolved by backend' : 'local (backend unreachable)'}`,
+            ].join('\n')}
+          >
+            <ShieldCheck size={12} />
+            <select
+              className="ide-role-select"
+              value={role}
+              onChange={(e) => setRole(e.target.value as UserRole)}
+              aria-label="Active RBAC role"
+            >
+              {USER_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABELS[r]}
+                </option>
+              ))}
+            </select>
+            <span className="ide-role-layers" aria-label="Upstream layer hops">
+              {actor.upstream_layers.length > 0
+                ? `via ${actor.upstream_layers[actor.upstream_layers.length - 1]}${
+                    actor.upstream_layers.length > 1 ? ` +${actor.upstream_layers.length - 1}` : ''
+                  }`
+                : 'direct'}
+            </span>
           </div>
 
           <div
@@ -371,6 +554,15 @@ export const MainLayout: React.FC = () => {
               >
                 G3: {stage3Status}
               </button>
+
+              <button
+                type="button"
+                className={`ide-badge ide-gate-btn badge-${g4Badge.tone}`}
+                onClick={() => updateUiState({ activeViewMode: 'diagnostics' })}
+                title={`Inspect Stage 4 RBAC Production Approval & GitOps Release (promotion_status: ${stage4Eligibility.status})`}
+              >
+                G4: {g4Badge.label}
+              </button>
             </div>
           )}
 
@@ -406,8 +598,9 @@ export const MainLayout: React.FC = () => {
             </span>
           )}
 
-          <button
-            type="button"
+          <GuardedButton
+            allowed={perms.can_init_runtime}
+            deniedReason={DENIED_REASONS.can_init_runtime}
             className="ide-btn ide-runtime-btn"
             onClick={() => setIsDbtModalOpen(true)}
             title="Configure dialect and run dbt debug / init"
@@ -417,7 +610,7 @@ export const MainLayout: React.FC = () => {
             <span>
               {warehouseBadge} ({dialectBadge})
             </span>
-          </button>
+          </GuardedButton>
 
           <button
             type="button"
@@ -429,15 +622,46 @@ export const MainLayout: React.FC = () => {
             <span>Logs</span>
           </button>
 
-          <button
-            type="button"
+          <GuardedButton
+            allowed={perms.can_run_pipeline}
+            deniedReason={DENIED_REASONS.can_run_pipeline}
             className="ide-btn ide-btn-primary"
             onClick={handleRunPipeline}
             disabled={runningPipeline || Boolean(plannerJsonError) || !parsedPlanner}
           >
             <Play size={13} />
             <span>{runningPipeline ? 'Running Stage 1 → 3...' : 'Run Stage 1 → 3'}</span>
-          </button>
+          </GuardedButton>
+
+          <div className="ide-stage4-group" role="group" aria-label="Stage 4 production release">
+            <GuardedButton
+              allowed={perms.can_request_promotion}
+              deniedReason={DENIED_REASONS.can_request_promotion}
+              disabledReason={stage4Eligibility.requestBlockedReason}
+              className="ide-btn ide-btn-collapsible"
+              onClick={handleRequestPromotion}
+              disabled={!stage4Eligibility.canRequest || stage4Busy !== null}
+              title="Request Stage 4 Promotion (admin approval required)"
+              aria-label="Request Stage 4 Promotion"
+            >
+              <Send size={13} />
+              <span>{stage4Busy === 'request' ? 'Requesting…' : 'Request Stage 4 Promotion'}</span>
+            </GuardedButton>
+
+            <GuardedButton
+              allowed={perms.can_approve_production}
+              deniedReason={DENIED_REASONS.can_approve_production}
+              disabledReason={stage4Eligibility.approveBlockedReason}
+              className="ide-btn ide-btn-collapsible stage4-approve-btn"
+              onClick={handleApproveProduction}
+              disabled={!stage4Eligibility.canApprove || stage4Busy !== null}
+              title="Approve & Promote to Prod (Stage 4)"
+              aria-label="Approve & Promote to Prod (Stage 4)"
+            >
+              <Rocket size={13} />
+              <span>{stage4Busy === 'approve' ? 'Promoting…' : 'Approve & Promote to Prod'}</span>
+            </GuardedButton>
+          </div>
         </div>
       </header>
 
@@ -461,6 +685,8 @@ export const MainLayout: React.FC = () => {
           onFormatJson={formatPlannerJson}
           onResetBlueprint={handleResetBlueprint}
           onRefreshArtifacts={refreshArtifacts}
+          canEditPlanner={canEditPlanner}
+          canEditProfiles={canEditProfiles}
         />
 
         <Editor
@@ -474,6 +700,33 @@ export const MainLayout: React.FC = () => {
           artifacts={artifacts}
           selectedNodeId={selectedNode?.id || null}
           focusedModelName={focusedModelName}
+          canEditPlanner={canEditPlanner}
+          profiles={{
+            canEdit: canEditProfiles,
+            saving: profilesSaving,
+            error: profilesError,
+            savedAt: profilesSavedAt,
+            saveBlockedReason: profilesSaveBlockedReason,
+            onChange: (content) => {
+              setProfilesError(null);
+              updateTabContent(PROFILES_FILE_PATH, content);
+            },
+            onSave: handleSaveProfiles,
+          }}
+          stage4={{
+            actor,
+            rbacStrict,
+            busy: stage4Busy,
+            error: stage4Error,
+            lastRelease: stage4Release,
+            targetBranch,
+            commitMessage,
+            onChangeTargetBranch: setTargetBranch,
+            onChangeCommitMessage: setCommitMessage,
+            onRequestPromotion: handleRequestPromotion,
+            onApproveProduction: handleApproveProduction,
+            onRejectProduction: handleRejectProduction,
+          }}
           onSelectTab={(path) => {
             setActiveTabPath(path);
             syncModelFocusFromFilePath(path);

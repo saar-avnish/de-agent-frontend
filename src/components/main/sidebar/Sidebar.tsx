@@ -22,10 +22,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onFormatJson,
   onResetBlueprint,
   onRefreshArtifacts,
+  canEditPlanner,
+  canEditProfiles,
 }) => {
   const tree = useMemo(
-    () => buildProjectTree(plannerContent, artifacts),
-    [plannerContent, artifacts]
+    () => buildProjectTree(plannerContent, artifacts, { canEditPlanner, canEditProfiles }),
+    [plannerContent, artifacts, canEditPlanner, canEditProfiles]
   );
 
   if (collapsed) {
@@ -59,6 +61,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         onRefreshArtifacts={onRefreshArtifacts}
         loadingArtifacts={loadingArtifacts}
         plannerJsonError={plannerJsonError}
+        canEditPlanner={canEditPlanner}
       />
 
       <FileTree

@@ -11,18 +11,25 @@ import {
   FileText,
   GitFork,
   Lock,
+  PencilLine,
+  Save,
   ScrollText,
   Sparkles,
   X,
 } from 'lucide-react';
+import { DENIED_REASONS } from '../../../config/rbac';
 import { EditorTab, WorkspaceViewMode } from '../../../types';
-import { BLUEPRINT_FILE_PATH } from '../../main/Sidebar';
+import { GuardedButton } from '../../main/GuardedButton';
+import { BLUEPRINT_FILE_PATH, PROFILES_FILE_PATH } from '../../main/Sidebar';
+import { ProfilesEditorControls } from './types';
 
 interface EditorHeaderProps {
   tabs: EditorTab[];
   activeTab: EditorTab;
   viewMode: WorkspaceViewMode;
   plannerJsonError: string | null;
+  canEditPlanner: boolean;
+  profiles: ProfilesEditorControls;
   onSelectTab: (path: string) => void;
   onCloseTab: (path: string) => void;
   onChangeViewMode: (mode: WorkspaceViewMode) => void;
@@ -50,6 +57,8 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
   activeTab,
   viewMode,
   plannerJsonError,
+  canEditPlanner,
+  profiles,
   onSelectTab,
   onCloseTab,
   onChangeViewMode,
@@ -75,6 +84,15 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
 
   const breadcrumbs = activeTab.path.split('/');
   const isBlueprint = activeTab.path === BLUEPRINT_FILE_PATH;
+  const isProfiles = activeTab.path === PROFILES_FILE_PATH;
+  const profilesEditable = isProfiles && profiles.canEdit;
+  const saveDisabled =
+    !activeTab.isDirty || profiles.saving || Boolean(profiles.saveBlockedReason);
+  const saveTitle = profiles.saveBlockedReason
+    ? profiles.saveBlockedReason
+    : activeTab.isDirty
+      ? 'Validate YAML and persist this profiles.yml override for the execution'
+      : 'No unsaved changes';
 
   return (
     <div className="editor-header">
@@ -163,9 +181,55 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
             {activeTab.language.toUpperCase()}
           </span>
 
-          {activeTab.isReadOnly && (
-            <span className="ide-badge badge-skipped" style={{ fontSize: '0.62rem' }}>
-              <Lock size={9} /> Read-Only Artifact
+          {isProfiles ? (
+            profilesEditable ? (
+              <span
+                className="ide-badge badge-editable"
+                style={{ fontSize: '0.62rem' }}
+                title="Your role may edit and save this dbt profile override"
+              >
+                <PencilLine size={9} /> Editable (Maintainer/Admin)
+              </span>
+            ) : (
+              <span
+                className="ide-badge badge-skipped"
+                style={{ fontSize: '0.62rem' }}
+                title={DENIED_REASONS.can_edit_profiles}
+              >
+                <Lock size={9} /> Read-Only (Maintainer/Admin Only)
+              </span>
+            )
+          ) : (
+            activeTab.isReadOnly && (
+              <span
+                className="ide-badge badge-skipped"
+                style={{ fontSize: '0.62rem' }}
+                title={isBlueprint ? DENIED_REASONS.can_edit_planner : undefined}
+              >
+                <Lock size={9} /> {isBlueprint ? 'Read-Only (Viewer)' : 'Read-Only Artifact'}
+              </span>
+            )
+          )}
+
+          {profilesEditable && activeTab.isDirty && (
+            <span className="ide-badge badge-awaiting" style={{ fontSize: '0.62rem' }}>
+              Unsaved
+            </span>
+          )}
+
+          {isProfiles && profiles.error && (
+            <span
+              className="ide-badge badge-failed wrap-anywhere"
+              style={{ fontSize: '0.62rem', textTransform: 'none' }}
+              title={profiles.error}
+            >
+              Save failed: {profiles.error}
+            </span>
+          )}
+
+          {isProfiles && !profiles.error && !activeTab.isDirty && profiles.savedAt && (
+            <span className="ide-badge badge-passed" style={{ fontSize: '0.62rem' }}>
+              Saved {new Date(profiles.savedAt).toLocaleTimeString()}
             </span>
           )}
 
@@ -181,8 +245,9 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
 
         <div className="editor-file-actions">
           {isBlueprint && viewMode === 'code' && (
-            <button
-              type="button"
+            <GuardedButton
+              allowed={canEditPlanner}
+              deniedReason={DENIED_REASONS.can_edit_planner}
               className="ide-btn ide-btn-ghost"
               onClick={onFormatPlanner}
               disabled={Boolean(plannerJsonError)}
@@ -190,7 +255,22 @@ export const EditorHeader: React.FC<EditorHeaderProps> = ({
             >
               <Sparkles size={13} />
               <span>Format</span>
-            </button>
+            </GuardedButton>
+          )}
+
+          {profilesEditable && viewMode === 'code' && (
+            <GuardedButton
+              allowed={profiles.canEdit}
+              deniedReason={DENIED_REASONS.can_edit_profiles}
+              disabledReason={saveTitle}
+              className="ide-btn ide-btn-primary"
+              onClick={profiles.onSave}
+              disabled={saveDisabled}
+              title={saveTitle}
+            >
+              <Save size={13} />
+              <span>{profiles.saving ? 'Saving…' : 'Save profiles.yml'}</span>
+            </GuardedButton>
           )}
 
           <button

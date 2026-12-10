@@ -1,5 +1,7 @@
 import React, { useRef } from 'react';
 import { Upload, Sparkles, RotateCcw, RefreshCw } from 'lucide-react';
+import { DENIED_REASONS } from '../../../config/rbac';
+import { GuardedButton } from '../GuardedButton';
 
 interface SidebarActionsProps {
   onUploadFile: (file: File) => void;
@@ -8,6 +10,7 @@ interface SidebarActionsProps {
   onRefreshArtifacts: () => void;
   loadingArtifacts: boolean;
   plannerJsonError: string | null;
+  canEditPlanner: boolean;
 }
 
 export const SidebarActions: React.FC<SidebarActionsProps> = ({
@@ -17,7 +20,9 @@ export const SidebarActions: React.FC<SidebarActionsProps> = ({
   onRefreshArtifacts,
   loadingArtifacts,
   plannerJsonError,
+  canEditPlanner,
 }) => {
+  const lockedReason = DENIED_REASONS.can_edit_planner;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -38,18 +43,20 @@ export const SidebarActions: React.FC<SidebarActionsProps> = ({
         onChange={handleFileChange}
       />
 
-      <button
-        type="button"
+      <GuardedButton
+        allowed={canEditPlanner}
+        deniedReason={lockedReason}
         className="ide-btn sidebar-action-btn"
         onClick={() => fileInputRef.current?.click()}
         title="Upload local planner.json contract"
       >
         <Upload size={13} />
         <span>Upload JSON</span>
-      </button>
+      </GuardedButton>
 
-      <button
-        type="button"
+      <GuardedButton
+        allowed={canEditPlanner}
+        deniedReason={lockedReason}
         className="ide-btn ide-btn-ghost"
         onClick={onFormatJson}
         disabled={Boolean(plannerJsonError)}
@@ -57,17 +64,18 @@ export const SidebarActions: React.FC<SidebarActionsProps> = ({
         aria-label="Format planner.json"
       >
         <Sparkles size={13} />
-      </button>
+      </GuardedButton>
 
-      <button
-        type="button"
+      <GuardedButton
+        allowed={canEditPlanner}
+        deniedReason={lockedReason}
         className="ide-btn ide-btn-ghost"
         onClick={onResetBlueprint}
         title="Clear / Reset planner.json blueprint"
         aria-label="Clear / Reset planner.json blueprint"
       >
         <RotateCcw size={13} />
-      </button>
+      </GuardedButton>
 
       <button
         type="button"

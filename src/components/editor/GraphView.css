@@ -94,7 +94,9 @@
   display: flex;
   flex-direction: column;
   gap: 0.28rem;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease;
+  position: relative;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease, opacity 0.18s ease,
+    background-color 0.14s ease;
 }
 
 .dag-node:hover {
@@ -107,9 +109,46 @@
 .dag-node--gold { border-top: 3px solid #fbbf24; }
 .dag-node--platinum { border-top: 3px solid #10b981; }
 
+/* High-contrast active state: amber-gold never collides with Bronze (#38bdf8) nodes or default edges */
 .dag-node--selected {
-  border-color: #38bdf8;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35), 0 8px 24px rgba(6, 182, 212, 0.25);
+  border-color: #f59e0b;
+  border-top-color: #f59e0b;
+  background: #1b2942;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.45), 0 10px 28px rgba(245, 158, 11, 0.28);
+  z-index: 2;
+}
+
+.dag-node--selected:hover {
+  border-color: #fbbf24;
+}
+
+.dag-node--selected .dag-node-name {
+  color: #fef3c7;
+}
+
+.dag-selected-pill {
+  position: absolute;
+  top: -9px;
+  right: 10px;
+  padding: 0.05rem 0.42rem;
+  border-radius: 9999px;
+  background: #f59e0b;
+  color: #1a1203;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.5);
+  pointer-events: none;
+}
+
+/* Nodes outside the selected node's direct lineage recede */
+.dag-node--dimmed {
+  opacity: 0.48;
+}
+
+.dag-node--dimmed:hover {
+  opacity: 0.8;
 }
 
 .dag-node--cycle {
@@ -117,6 +156,11 @@
   border-top-color: #f43f5e !important;
   background: rgba(76, 5, 25, 0.65);
   box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.35), 0 8px 20px rgba(244, 63, 94, 0.22);
+}
+
+/* A selected node inside a cycle keeps the red error fill but gains the amber selection ring */
+.dag-node--cycle.dag-node--selected {
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), 0 10px 28px rgba(244, 63, 94, 0.3) !important;
 }
 
 .dag-node-top {
@@ -199,3 +243,16 @@
   background: var(--bg-card-hover) !important;
   fill: var(--text-primary) !important;
 }
+
+/* Lineage legend swatches (shown while a node is selected) */
+.legend-line {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  margin: 0 0.25rem 0 0.4rem;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+.legend-line--upstream { background: #f59e0b; }
+.legend-line--downstream { background: #10b981; }

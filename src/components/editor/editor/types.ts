@@ -1,11 +1,43 @@
 import {
+  ActorContext,
   EditorTab,
   ExecutionReport,
   LineageNodeData,
   PlannerContract,
+  Stage4ApprovalResponse,
   WorkspaceFile,
   WorkspaceViewMode,
 } from '../../../types';
+
+/** Role-gated profiles.yml editing state (Maintainer / Admin may edit). */
+export interface ProfilesEditorControls {
+  canEdit: boolean;
+  saving: boolean;
+  error: string | null;
+  savedAt: string | null;
+  /** Workflow reason saving is unavailable (no execution, promotion locked), if any. */
+  saveBlockedReason: string | null;
+  onChange: (content: string) => void;
+  onSave: () => void;
+}
+
+export type Stage4Action = 'request' | 'approve' | 'reject';
+
+/** Stage 4 promotion / approval controls rendered in the diagnostics view. */
+export interface Stage4Controls {
+  actor: ActorContext;
+  rbacStrict: boolean;
+  busy: Stage4Action | null;
+  error: string | null;
+  lastRelease: Stage4ApprovalResponse | null;
+  targetBranch: string;
+  commitMessage: string;
+  onChangeTargetBranch: (value: string) => void;
+  onChangeCommitMessage: (value: string) => void;
+  onRequestPromotion: () => void;
+  onApproveProduction: () => void;
+  onRejectProduction: () => void;
+}
 
 export interface EditorProps {
   tabs: EditorTab[];
@@ -18,6 +50,9 @@ export interface EditorProps {
   artifacts: WorkspaceFile[];
   selectedNodeId: string | null;
   focusedModelName: string | null;
+  canEditPlanner: boolean;
+  profiles: ProfilesEditorControls;
+  stage4: Stage4Controls;
   onSelectTab: (path: string) => void;
   onCloseTab: (path: string) => void;
   onChangePlannerText: (text: string) => void;

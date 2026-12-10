@@ -7,6 +7,17 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    build: {
+      rollupOptions: {
+        output: {
+          // Long-lived vendor chunks: cached across app releases and keeps the app chunk small.
+          manualChunks: {
+            'vendor-graph': ['reactflow', 'dagre'],
+            'vendor-editor': ['@monaco-editor/react'],
+          },
+        },
+      },
+    },
     server: {
       port: 3000,
       proxy: {

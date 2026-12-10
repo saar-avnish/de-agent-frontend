@@ -105,6 +105,13 @@ export interface StageTrace {
   errors: string[];
 }
 
+export type PromotionStatus =
+  | 'NOT_REQUESTED'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'PROMOTED'
+  | 'REJECTED';
+
 export interface ExecutionReport {
   execution_id: string;
   project_name: string;
@@ -112,8 +119,80 @@ export interface ExecutionReport {
   short_circuited: boolean;
   stages: StageTrace[];
   gate_3?: StageTrace | null;
+  gate_4?: StageTrace | null;
+  actor?: Record<string, any> | null;
+  promotion_status?: PromotionStatus | string;
   artifacts: Record<string, any>;
   timestamp: string;
+}
+
+// RBAC (mirrors backend/security/rbac.py)
+
+export type UserRole = 'admin' | 'maintainer' | 'contributor' | 'viewer';
+
+export type PermissionKey =
+  | 'can_view'
+  | 'can_edit_planner'
+  | 'can_run_pipeline'
+  | 'can_edit_profiles'
+  | 'can_init_runtime'
+  | 'can_request_promotion'
+  | 'can_approve_production'
+  | 'can_view_unmasked_pii';
+
+export type PermissionFlags = Record<PermissionKey, boolean>;
+
+export interface ActorContext {
+  user_id: string;
+  email: string | null;
+  role: UserRole;
+  upstream_layers: string[];
+  permissions: PermissionFlags;
+}
+
+export interface AuthMeResponse {
+  actor: Omit<ActorContext, 'permissions'> & Partial<PermissionFlags>;
+  permissions: PermissionFlags;
+  rbac_strict: boolean;
+}
+
+export interface GitOpsPullRequest {
+  branch_name: string;
+  base_branch: string;
+  pr_title: string;
+  pr_body: string;
+  commit_sha: string;
+  files_changed: string[];
+}
+
+export interface Stage4PromotionResponse {
+  execution_id: string;
+  promotion_status: PromotionStatus;
+  requested_by: Record<string, any>;
+}
+
+export interface Stage4ApprovalResponse {
+  execution_id: string;
+  promotion_status: PromotionStatus;
+  gate_4: StageTrace;
+  release: {
+    execution_id: string;
+    project_name: string;
+    target_warehouse: string;
+    profiles_source: string;
+    bundle_sha256: string;
+    file_count: number;
+    pull_request: GitOpsPullRequest;
+  };
+  pull_request: GitOpsPullRequest;
+  files: Record<string, string>;
+}
+
+export interface ProfilesUpdateResponse {
+  execution_id: string;
+  status: string;
+  artifact: WorkspaceFile;
+  updated_by: Record<string, any>;
 }
 
 export interface WorkspaceFile {
@@ -123,6 +202,8 @@ export interface WorkspaceFile {
   extension: string;
   size_bytes: number;
   content: string;
+  custom_override?: boolean;
+  pii_masked?: boolean;
 }
 
 export interface RuntimeConfig {
@@ -147,6 +228,7 @@ export interface HealthStatus {
   service: string;
   stage_max: string;
   stages: string[];
+  rbac_strict?: boolean;
 }
 
 // IDE Workbench Types
@@ -196,6 +278,7 @@ export interface LineageNodeData {
   tddCount?: number;
   inCycle?: boolean;
   isSelected?: boolean;
+  isDimmed?: boolean;
   modelSpec?: ModelSpec;
   sourceSpec?: {
     sourceName: string;

@@ -1,6 +1,23 @@
 import { FileTreeNode, WorkspaceFile } from '../../../types';
 
 export const BLUEPRINT_FILE_PATH = 'blueprint/planner.json';
+/** Root-level dbt profile; editable only for roles holding can_edit_profiles (admin / maintainer). */
+export const PROFILES_FILE_PATH = 'profiles.yml';
+
+export interface TreeAccessOptions {
+  canEditPlanner: boolean;
+  canEditProfiles: boolean;
+}
+
+export function normalizeArtifactPath(path: string): string {
+  return path.replace(/\\/g, '/').replace(/^\/+/, '');
+}
+
+/** Read-only flag for a workspace file under the active role. */
+export function isArtifactReadOnly(cleanPath: string, access: TreeAccessOptions): boolean {
+  if (cleanPath === PROFILES_FILE_PATH) return !access.canEditProfiles;
+  return true;
+}
 
 function inferCategory(name: string, ext: string, backendCategory?: string): string {
   const lower = name.toLowerCase();
@@ -13,7 +30,8 @@ function inferCategory(name: string, ext: string, backendCategory?: string): str
 
 export function buildProjectTree(
   plannerContent: string,
-  artifacts: WorkspaceFile[]
+  artifacts: WorkspaceFile[],
+  access: TreeAccessOptions = { canEditPlanner: true, canEditProfiles: false }
 ): FileTreeNode[] {
   const rootChildren: FileTreeNode[] = [];
 
@@ -28,7 +46,7 @@ export function buildProjectTree(
     sizeBytes: new Blob([plannerContent]).size,
     content: plannerContent,
     isBlueprint: true,
-    readOnly: false,
+    readOnly: !access.canEditPlanner,
   };
 
   rootChildren.push({
@@ -70,7 +88,7 @@ export function buildProjectTree(
   };
 
   for (const art of artifacts) {
-    const cleanPath = art.path.replace(/\\/g, '/').replace(/^\/+/, '');
+    const cleanPath = normalizeArtifactPath(art.path);
     if (!cleanPath || cleanPath === BLUEPRINT_FILE_PATH) continue;
 
     const parts = cleanPath.split('/');
@@ -85,7 +103,7 @@ export function buildProjectTree(
       sizeBytes: art.size_bytes,
       content: art.content,
       isBlueprint: false,
-      readOnly: true,
+      readOnly: isArtifactReadOnly(cleanPath, access),
     };
 
     if (parts.length === 1) {

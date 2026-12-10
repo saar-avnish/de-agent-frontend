@@ -24,10 +24,12 @@ import {
   WorkspaceFile,
   WorkspaceViewMode,
 } from '../../../types';
-import { BLUEPRINT_FILE_PATH } from '../../main/Sidebar';
+import { BLUEPRINT_FILE_PATH, PROFILES_FILE_PATH } from '../../main/Sidebar';
 import { DataTable, DataTableColumn } from '../DataTable';
 import { GraphView, inferStrategyInfo } from '../GraphView';
 import { LineageGraph } from '../LineageGraph';
+import { Stage4ApprovalCard } from './Stage4ApprovalCard';
+import { ProfilesEditorControls, Stage4Controls } from './types';
 
 interface EditorContentProps {
   activeTab: EditorTab;
@@ -39,6 +41,8 @@ interface EditorContentProps {
   artifacts: WorkspaceFile[];
   selectedNodeId: string | null;
   focusedModelName: string | null;
+  profiles: ProfilesEditorControls;
+  stage4: Stage4Controls;
   onChangePlannerText: (text: string) => void;
   onChangeLineageSubMode: (subMode: 'project' | 'model') => void;
   onSelectNode: (nodeData: LineageNodeData) => void;
@@ -85,6 +89,8 @@ export const EditorContent: React.FC<EditorContentProps> = ({
   artifacts,
   selectedNodeId,
   focusedModelName,
+  profiles,
+  stage4,
   onChangePlannerText,
   onChangeLineageSubMode,
   onSelectNode,
@@ -205,6 +211,16 @@ export const EditorContent: React.FC<EditorContentProps> = ({
               </span>
             );
           }
+          if (row.stage_name.includes('Stage 4:')) {
+            const approval = row.details?.approval;
+            return (
+              <span className="diag-muted">
+                Approved by: {approval?.approved_by ?? '—'} ({approval?.role ?? '—'}) • Target:{' '}
+                {row.details?.target_warehouse ?? '—'} • Branch:{' '}
+                {row.details?.pull_request?.branch_name ?? '—'}
+              </span>
+            );
+          }
           if (row.stage_name.includes('Stage 3:')) {
             const ut = row.details?.unit_tests;
             return (
@@ -278,7 +294,9 @@ export const EditorContent: React.FC<EditorContentProps> = ({
               <strong>
                 {report
                   ? report.success
-                    ? `Execution ${report.execution_id} Passed Stage 1 -> Stage 3`
+                    ? report.promotion_status === 'PROMOTED'
+                      ? `Execution ${report.execution_id} Promoted to Production (Stage 4)`
+                      : `Execution ${report.execution_id} Passed Stage 1 -> Stage 3`
                     : `Execution ${report.execution_id} Halted (${report.short_circuited ? 'Short-Circuited' : 'Failed'})`
                   : 'No Pipeline Execution Recorded Yet'}
               </strong>
@@ -344,6 +362,9 @@ export const EditorContent: React.FC<EditorContentProps> = ({
             </div>
           </div>
         )}
+
+        {/* Stage 4: RBAC Production Approval & GitOps Release */}
+        <Stage4ApprovalCard report={report} stage4={stage4} />
 
         {/* All Stage Errors Expanded Safely */}
         {report && report.stages.some((s) => s.errors.length > 0) && (
@@ -549,6 +570,9 @@ export const EditorContent: React.FC<EditorContentProps> = ({
 
   // Default Mode: 'code' (Monaco Editor)
   const isBlueprint = activeTab.path === BLUEPRINT_FILE_PATH;
+  const isEditableProfiles =
+    activeTab.path === PROFILES_FILE_PATH && profiles.canEdit && !activeTab.isReadOnly;
+  const isEditable = (isBlueprint || isEditableProfiles) && !activeTab.isReadOnly;
 
   return (
     <div className="editor-content-pane">
@@ -570,13 +594,23 @@ export const EditorContent: React.FC<EditorContentProps> = ({
           beforeMount={defineDeAgentTheme}
           onMount={handleMonacoMount}
           onChange={(val) => {
-            if (isBlueprint && val !== undefined) {
+            if (val === undefined || !isEditable) return;
+            if (isBlueprint) {
               onChangePlannerText(val);
+            } else if (isEditableProfiles) {
+              profiles.onChange(val);
             }
           }}
           options={{
             ...DEFAULT_MONACO_OPTIONS,
-            readOnly: !isBlueprint || Boolean(activeTab.isReadOnly),
+            readOnly: !isEditable,
+            readOnlyMessage: {
+              value: isBlueprint
+                ? 'planner.json is read-only for the Viewer role.'
+                : activeTab.path === PROFILES_FILE_PATH
+                  ? 'profiles.yml is editable by Maintainer and Admin roles only.'
+                  : 'Generated artifacts are read-only.',
+            },
           }}
         />
       </div>

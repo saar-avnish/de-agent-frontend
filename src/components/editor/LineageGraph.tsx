@@ -3,7 +3,12 @@ import ReactFlow, { Background, Controls, Edge, Node } from 'reactflow';
 import 'reactflow/dist/style.css';
 import { GitFork, ArrowLeft } from 'lucide-react';
 import { ExecutionReport, LineageNodeData, PlannerContract } from '../../types';
-import { applyDagreLayout, buildPlannerDag, DAG_NODE_TYPES } from './GraphView';
+import {
+  applyDagreLayout,
+  applySelectionHighlight,
+  buildPlannerDag,
+  DAG_NODE_TYPES,
+} from './GraphView';
 import './LineageGraph.css';
 
 interface LineageGraphProps {
@@ -25,10 +30,8 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
   onBackToFullDag,
   onSelectNode,
 }) => {
-  const fullDag = useMemo(
-    () => buildPlannerDag(planner, selectedNodeId, report),
-    [planner, selectedNodeId, report]
-  );
+  // Unhighlighted base DAG; selection styling is applied to the focused subgraph below.
+  const fullDag = useMemo(() => buildPlannerDag(planner, null, report), [planner, report]);
 
   const models = planner?.models || [];
   const activeModel =
@@ -72,23 +75,19 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
       }
     }
 
-    const filteredNodes = fullDag.nodes
-      .filter((n) => includedIds.has(n.id))
-      .map((n) => ({
-        ...n,
-        data: {
-          ...n.data,
-          isSelected: n.id === focusId || n.id === selectedNodeId,
-        },
-      }));
-
+    const filteredNodes = fullDag.nodes.filter((n) => includedIds.has(n.id));
     const filteredEdges = fullDag.edges.filter(
       (e) => includedIds.has(e.source) && includedIds.has(e.target)
     );
 
     const hasCycle = filteredNodes.some((n) => n.data.inCycle);
     const layouted = applyDagreLayout(filteredNodes, filteredEdges, fullDag.cycleEdgeIds);
-    return { subNodes: layouted, subEdges: filteredEdges, cycleAlert: hasCycle };
+
+    // Highlight the clicked node when it is part of this lineage, otherwise the focused model.
+    const effectiveSelection =
+      selectedNodeId && includedIds.has(selectedNodeId) ? selectedNodeId : focusId;
+    const highlighted = applySelectionHighlight(layouted, filteredEdges, effectiveSelection);
+    return { subNodes: highlighted.nodes, subEdges: highlighted.edges, cycleAlert: hasCycle };
   }, [activeModel, fullDag, selectedNodeId]);
 
   if (!planner || models.length === 0) {

@@ -14,6 +14,9 @@ export const Editor: React.FC<EditorProps> = ({
   artifacts,
   selectedNodeId,
   focusedModelName,
+  canEditPlanner,
+  profiles,
+  stage4,
   onSelectTab,
   onCloseTab,
   onChangePlannerText,
@@ -32,6 +35,8 @@ export const Editor: React.FC<EditorProps> = ({
         activeTab={activeTab}
         viewMode={viewMode}
         plannerJsonError={plannerJsonError}
+        canEditPlanner={canEditPlanner}
+        profiles={profiles}
         onSelectTab={onSelectTab}
         onCloseTab={onCloseTab}
         onChangeViewMode={onChangeViewMode}
@@ -48,6 +53,8 @@ export const Editor: React.FC<EditorProps> = ({
         artifacts={artifacts}
         selectedNodeId={selectedNodeId}
         focusedModelName={focusedModelName}
+        profiles={profiles}
+        stage4={stage4}
         onChangePlannerText={onChangePlannerText}
         onChangeLineageSubMode={onChangeLineageSubMode}
         onSelectNode={onSelectNode}
