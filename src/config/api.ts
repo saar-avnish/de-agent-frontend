@@ -1,6 +1,6 @@
 import {
   ActorContext,
-  AuthMeResponse,
+  ActorContextResponse,
   DbtInitResponse,
   ExecutionReport,
   HealthStatus,
@@ -25,27 +25,38 @@ const HEALTH_URL = !ENV_BASE
   : `${ENV_BASE.replace(/\/api$/, '')}/health`;
 
 // ---------------------------------------------------------------------------
-// Caller context: forwarded on every request as the upstream identity headers
-// consumed by backend/security/rbac.py (X-User-Role, X-User-Id, X-Upstream-Chain).
+// Upstream context: authorization-only RBAC. There is no login; every request carries
+// the headers a trusted proxy would assert (consumed by backend/security/rbac.py):
+//   X-User-Role, X-User-Id, X-Upstream-Chain, X-Allowed-Domains
+// In production the portal gateway overwrites these; the IDE switcher is for testing.
 // ---------------------------------------------------------------------------
+
+export const DEFAULT_UPSTREAM_CHAIN = 'portal-gateway -> orchestrator-agent';
+export const ALL_DOMAINS = '*';
 
 export interface CallerContext {
   role: UserRole;
   userId: string;
-  upstreamChain: string[];
+  /** Upstream hops, sent verbatim as X-Upstream-Chain ("a -> b" or "a,b"). */
+  upstreamChain: string;
+  /** CSV of business domains, sent as X-Allowed-Domains ("*" = all). */
+  allowedDomains: string;
 }
 
-function parseChain(raw: string | undefined): string[] {
-  return (raw || '')
+export function normalizeAllowedDomains(raw: string | undefined | null): string {
+  const domains = (raw || '')
     .split(',')
-    .map((hop) => hop.trim())
+    .map((d) => d.trim().toLowerCase())
     .filter(Boolean);
+  if (domains.length === 0 || domains.includes(ALL_DOMAINS)) return ALL_DOMAINS;
+  return Array.from(new Set(domains)).join(',');
 }
 
 let callerContext: CallerContext = {
   role: normalizeRole(import.meta.env.VITE_DEFAULT_ROLE || 'admin'),
   userId: (import.meta.env.VITE_DEFAULT_USER_ID || 'ide-user').trim() || 'ide-user',
-  upstreamChain: parseChain(import.meta.env.VITE_UPSTREAM_CHAIN || 'de-agent-frontend'),
+  upstreamChain: (import.meta.env.VITE_UPSTREAM_CHAIN || DEFAULT_UPSTREAM_CHAIN).trim() || DEFAULT_UPSTREAM_CHAIN,
+  allowedDomains: normalizeAllowedDomains(import.meta.env.VITE_ALLOWED_DOMAINS || ALL_DOMAINS),
 };
 
 export function getCallerContext(): CallerContext {
@@ -58,14 +69,12 @@ export function setCallerContext(patch: Partial<CallerContext>): CallerContext {
 }
 
 function callerHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {
+  return {
     'X-User-Role': callerContext.role,
     'X-User-Id': callerContext.userId,
+    'X-Upstream-Chain': callerContext.upstreamChain,
+    'X-Allowed-Domains': callerContext.allowedDomains,
   };
-  if (callerContext.upstreamChain.length > 0) {
-    headers['X-Upstream-Chain'] = callerContext.upstreamChain.join(',');
-  }
-  return headers;
 }
 
 /** fetch() wrapper that attaches the active caller context to every request. */
@@ -157,7 +166,7 @@ export const apiClient = {
     });
 
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: 'Stage 1 -> 3 pipeline execution failed' }));
+      const err = await res.json().catch(() => ({ detail: 'Pipeline run failed' }));
       throw new Error(err.detail || 'Stage 3 run failed');
     }
     return res.json();
@@ -199,22 +208,21 @@ export const apiClient = {
     return res.json();
   },
 
-  async getCurrentActor(): Promise<{ actor: ActorContext; rbacStrict: boolean }> {
-    const res = await apiFetch(`${API_BASE}/auth/me`);
+  /** Resolves the upstream-asserted actor (GET /api/context/actor). No authentication involved. */
+  async getCurrentActor(): Promise<ActorContext> {
+    const res = await apiFetch(`${API_BASE}/context/actor`);
     if (!res.ok) {
-      throw new Error(await readError(res, 'Failed to resolve caller identity'));
+      throw new Error(await readError(res, 'Failed to resolve upstream context'));
     }
-    const body: AuthMeResponse = await res.json();
+    const body: ActorContextResponse = await res.json();
     const role = normalizeRole(body.actor.role);
     return {
-      actor: {
-        user_id: body.actor.user_id,
-        email: body.actor.email ?? null,
-        role,
-        upstream_layers: body.actor.upstream_layers || [],
-        permissions: body.permissions || permissionsForRole(role),
-      },
-      rbacStrict: Boolean(body.rbac_strict),
+      user_id: body.actor.user_id,
+      email: body.actor.email ?? null,
+      role,
+      upstream_layers: body.actor.upstream_layers || [],
+      allowed_domains: body.actor.allowed_domains || [ALL_DOMAINS],
+      permissions: body.permissions || permissionsForRole(role),
     };
   },
 

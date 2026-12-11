@@ -102,7 +102,7 @@ export const DbtInitModal: React.FC<DbtInitModalProps> = ({
         <div className="ide-modal-header">
           <div className="ide-modal-title" id="dbt-init-modal-title">
             <Cpu size={16} className="dbt-modal-icon" />
-            <span>dbt Runtime &amp; Adapter Configuration</span>
+            <span>Runtime</span>
           </div>
           <button
             type="button"
@@ -116,8 +116,9 @@ export const DbtInitModal: React.FC<DbtInitModalProps> = ({
 
         <div className="ide-modal-body dbt-modal-body">
           <p className="dbt-modal-desc">
-            Configure the dbt target dialect and run ephemeral <code>dbt debug</code> verification.
-            All sandboxes execute inside temporary directories using <code>:memory:</code> DuckDB with zero host disk persistence.
+            Choose the target warehouse and verify the dbt runtime. DuckDB runs a live <code>dbt debug</code> in a
+            temporary sandbox. BigQuery and Snowflake are verified offline when their dbt adapter or credentials
+            are not installed locally, and local DuckDB tests stay enabled.
           </p>
 
           <div className="dbt-form-field">
@@ -141,9 +142,9 @@ export const DbtInitModal: React.FC<DbtInitModalProps> = ({
             <div className="dbt-option-grid">
               {(
                 [
-                  { id: 'duckdb', title: 'DuckDB', sub: ':memory: zero-disk' },
-                  { id: 'bigquery', title: 'BigQuery', sub: 'Google Cloud SQL' },
-                  { id: 'snowflake', title: 'Snowflake', sub: 'Cloud Warehouse' },
+                  { id: 'duckdb', title: 'DuckDB', sub: 'Local sandbox' },
+                  { id: 'bigquery', title: 'BigQuery', sub: 'Google Cloud' },
+                  { id: 'snowflake', title: 'Snowflake', sub: 'Snowflake cloud' },
                 ] as const
               ).map((opt) => (
                 <button

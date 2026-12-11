@@ -1,13 +1,5 @@
 import React from 'react';
-import {
-  FlaskConical,
-  KeyRound,
-  Layers,
-  PanelRightClose,
-  PanelRightOpen,
-  ShieldAlert,
-  Sparkles,
-} from 'lucide-react';
+import { FlaskConical, KeyRound, ShieldAlert, X } from 'lucide-react';
 import {
   ExecutionReport,
   LineageNodeData,
@@ -36,21 +28,8 @@ export const MetadataSidebar: React.FC<MetadataSidebarProps> = ({
   activeModelName,
   onSelectModel,
 }) => {
-  if (collapsed) {
-    return (
-      <aside className="metadata-sidebar metadata-sidebar--collapsed" aria-label="Contextual Inspector">
-        <button
-          type="button"
-          className="ide-btn ide-btn-ghost"
-          onClick={onToggleCollapse}
-          title="Expand Metadata Inspector"
-          aria-label="Expand Metadata Inspector"
-        >
-          <PanelRightOpen size={16} />
-        </button>
-      </aside>
-    );
-  }
+  // Hidden by default: opened by a lineage node click or the inspector toggle.
+  if (collapsed) return null;
 
   const resolvedModel: ModelSpec | undefined =
     selectedNode?.modelSpec ||
@@ -65,36 +44,35 @@ export const MetadataSidebar: React.FC<MetadataSidebarProps> = ({
   const stage3 = report?.gate_3 || report?.stages.find((s) => s.stage_name.includes('Stage 3:'));
 
   return (
-    <aside className="metadata-sidebar" aria-label="Contextual Inspector">
+    <aside className="metadata-sidebar" aria-label="Inspector">
       <div className="metadata-header">
         <div className="metadata-header-title">
-          <Layers size={14} className="metadata-header-icon" />
-          <span>Contract Inspector</span>
+          <span>Inspector</span>
         </div>
         <button
           type="button"
-          className="ide-btn ide-btn-ghost"
+          className="icon-btn icon-btn--sm"
           onClick={onToggleCollapse}
-          title="Collapse Inspector"
-          aria-label="Collapse Inspector"
+          title="Close inspector"
+          aria-label="Close inspector"
         >
-          <PanelRightClose size={15} />
+          <X size={14} />
         </button>
       </div>
 
       <div className="metadata-scroll">
         {/* Gate Health Quick Strip */}
         <div className="metadata-section">
-          <div className="metadata-section-label">Stage 1–3 Gate Telemetry</div>
+          <div className="metadata-section-label">Checks</div>
           <div className="metadata-gate-grid">
             <div className="metadata-gate-box">
-              <span>Stage 1</span>
+              <span>Contract</span>
               <span className={`ide-badge badge-${(stage1?.status || 'PENDING').toLowerCase()}`}>
                 {stage1?.status || 'PENDING'}
               </span>
             </div>
             <div className="metadata-gate-box">
-              <span>Stage 2</span>
+              <span>Graph</span>
               <span
                 className={`ide-badge badge-${(
                   stage2?.status || (report?.short_circuited ? 'SKIPPED' : 'PENDING')
@@ -104,7 +82,7 @@ export const MetadataSidebar: React.FC<MetadataSidebarProps> = ({
               </span>
             </div>
             <div className="metadata-gate-box">
-              <span>Stage 3</span>
+              <span>SQL &amp; Tests</span>
               <span
                 className={`ide-badge badge-${(
                   stage3?.status || (report?.short_circuited ? 'SKIPPED' : 'PENDING')
@@ -152,9 +130,9 @@ export const MetadataSidebar: React.FC<MetadataSidebarProps> = ({
           </div>
         ) : !resolvedModel ? (
           <div className="metadata-empty">
-            <p>No models defined yet.</p>
+            <p>Nothing selected</p>
             <span>
-              Edit <code>planner.json</code> or select a node in the Medallion Lineage graph to inspect materialization strategy, grain, PII governance, and TDD unit tests.
+              Add models to <code>planner.json</code>, or click a node in Lineage to inspect its materialization, grain, PII and unit tests.
             </span>
           </div>
         ) : (
@@ -163,7 +141,7 @@ export const MetadataSidebar: React.FC<MetadataSidebarProps> = ({
             {planner && planner.models.length > 1 && (
               <div className="metadata-section">
                 <label className="metadata-section-label" htmlFor="inspector-model-select">
-                  Inspected Model ({planner.models.length})
+                  Model ({planner.models.length})
                 </label>
                 <select
                   id="inspector-model-select"
@@ -200,9 +178,9 @@ export const MetadataSidebar: React.FC<MetadataSidebarProps> = ({
 
                     <div className="metadata-kv-list">
                       <div className="metadata-kv">
-                        <span>GoF Strategy</span>
-                        <span className="ide-badge badge-strategy">
-                          <Sparkles size={10} /> {strategyName}
+                        <span>Strategy</span>
+                        <span className="ide-badge badge-neutral" style={{ textTransform: 'none' }}>
+                          {strategyName.replace(/Strategy$/, '')}
                         </span>
                       </div>
                       <div className="metadata-kv">
@@ -245,7 +223,7 @@ export const MetadataSidebar: React.FC<MetadataSidebarProps> = ({
                   {/* PII Governance Indicator */}
                   <div className="metadata-section">
                     <div className="metadata-section-label">
-                      <ShieldAlert size={11} /> PII Governance ({piiCols.length})
+                      <ShieldAlert size={11} /> PII ({piiCols.length})
                     </div>
                     {piiCols.length === 0 ? (
                       <div className="metadata-muted-note">No PII columns flagged on this model.</div>
@@ -266,7 +244,7 @@ export const MetadataSidebar: React.FC<MetadataSidebarProps> = ({
                   {/* Schema & Data Tests */}
                   <div className="metadata-section">
                     <div className="metadata-section-label">
-                      <KeyRound size={11} /> Schema &amp; Data Tests ({resolvedModel.columns?.length ?? 0})
+                      <KeyRound size={11} /> Columns &amp; tests ({resolvedModel.columns?.length ?? 0})
                     </div>
                     <div className="metadata-col-list">
                       {(resolvedModel.columns || []).map((col) => (
@@ -297,10 +275,10 @@ export const MetadataSidebar: React.FC<MetadataSidebarProps> = ({
                   {/* dbt 1.8+ TDD Unit Tests */}
                   <div className="metadata-section">
                     <div className="metadata-section-label">
-                      <FlaskConical size={11} /> dbt 1.8+ Unit Tests ({resolvedModel.tdd_fixtures?.length ?? 0})
+                      <FlaskConical size={11} /> Unit tests ({resolvedModel.tdd_fixtures?.length ?? 0})
                     </div>
                     {!resolvedModel.tdd_fixtures || resolvedModel.tdd_fixtures.length === 0 ? (
-                      <div className="metadata-muted-note">No TDD unit test fixtures declared.</div>
+                      <div className="metadata-muted-note">No unit test fixtures declared.</div>
                     ) : (
                       <div className="metadata-tdd-list">
                         {resolvedModel.tdd_fixtures.map((fix) => (

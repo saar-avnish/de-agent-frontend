@@ -76,18 +76,46 @@ export interface DagBuildOutput {
 const NODE_WIDTH = 228;
 const NODE_HEIGHT = 84;
 
-/** Lineage highlight palette for the selected node's directly connected edges. */
+/** Lineage highlight palette: selected node amber, transitive ancestors sky, descendants emerald. */
 export const LINEAGE_COLORS = {
-  upstream: '#f59e0b',
+  selected: '#f59e0b',
+  upstream: '#38bdf8',
   downstream: '#10b981',
-  base: '#38bdf8',
+  base: '#4b5160',
   cycle: '#f43f5e',
 } as const;
 
+const DIMMED_OPACITY = 0.22;
+
+/** BFS over the edge list in one direction; returns every node reachable from `start` (exclusive). */
+function collectReachable(edges: Edge[], start: string, direction: 'up' | 'down'): Set<string> {
+  const next = new Map<string, string[]>();
+  for (const e of edges) {
+    const from = direction === 'down' ? e.source : e.target;
+    const to = direction === 'down' ? e.target : e.source;
+    const list = next.get(from);
+    if (list) list.push(to);
+    else next.set(from, [to]);
+  }
+  const seen = new Set<string>();
+  const queue = [start];
+  while (queue.length > 0) {
+    const curr = queue.shift() as string;
+    for (const n of next.get(curr) || []) {
+      if (n !== start && !seen.has(n)) {
+        seen.add(n);
+        queue.push(n);
+      }
+    }
+  }
+  return seen;
+}
+
 /**
  * Applies click-selection lineage styling (pure: returns new node/edge arrays).
- * Incoming edges into the selected node are amber (upstream), outgoing edges green (downstream),
- * both animated and thickened; nodes that are neither selected nor directly adjacent are dimmed.
+ * Walks the full transitive closure in both directions: every ancestor of the selected node is
+ * tagged upstream (sky), every descendant downstream (emerald), and the edges along those paths are
+ * thickened and animated. Everything outside the lineage recedes to 22% opacity.
  * Cycle edges keep their red error styling so a selection never hides a DAG violation.
  */
 export function applySelectionHighlight(
@@ -96,40 +124,57 @@ export function applySelectionHighlight(
   selectedNodeId: string | null
 ): { nodes: Node<LineageNodeData>[]; edges: Edge[] } {
   const hasSelection = Boolean(selectedNodeId) && nodes.some((n) => n.id === selectedNodeId);
-  if (!hasSelection) {
+  if (!hasSelection || !selectedNodeId) {
     return {
-      nodes: nodes.map((n) => ({ ...n, data: { ...n.data, isSelected: false, isDimmed: false } })),
+      nodes: nodes.map((n) => ({
+        ...n,
+        data: { ...n.data, isSelected: false, isDimmed: false, lineageRole: undefined },
+      })),
       edges,
     };
   }
 
-  const adjacent = new Set<string>([selectedNodeId as string]);
-  for (const e of edges) {
-    if (e.target === selectedNodeId) adjacent.add(e.source);
-    if (e.source === selectedNodeId) adjacent.add(e.target);
-  }
+  const upstream = collectReachable(edges, selectedNodeId, 'up');
+  const downstream = collectReachable(edges, selectedNodeId, 'down');
 
-  const styledNodes = nodes.map((n) => ({
-    ...n,
-    data: {
-      ...n.data,
-      isSelected: n.id === selectedNodeId,
-      isDimmed: !adjacent.has(n.id),
-    },
-  }));
+  const styledNodes = nodes.map((n) => {
+    const isSelected = n.id === selectedNodeId;
+    const lineageRole: LineageNodeData['lineageRole'] = isSelected
+      ? undefined
+      : upstream.has(n.id)
+        ? 'upstream'
+        : downstream.has(n.id)
+          ? 'downstream'
+          : undefined;
+    return {
+      ...n,
+      zIndex: isSelected ? 3 : lineageRole ? 2 : 0,
+      data: {
+        ...n.data,
+        isSelected,
+        lineageRole,
+        isDimmed: !isSelected && !lineageRole,
+      },
+    };
+  });
+
+  const upSide = new Set(upstream).add(selectedNodeId);
+  const downSide = new Set(downstream).add(selectedNodeId);
 
   const styledEdges = edges.map((e): Edge => {
-    const isUpstream = e.target === selectedNodeId;
-    const isDownstream = e.source === selectedNodeId;
+    // An edge is on the upstream path when it feeds the selection (both ends on the ancestor side),
+    // and on the downstream path when it flows out of it.
+    const isUpstreamPath = upstream.has(e.source) && upSide.has(e.target);
+    const isDownstreamPath = downSide.has(e.source) && downstream.has(e.target);
     const isCycle = Boolean((e.data as { isCycle?: boolean } | undefined)?.isCycle);
 
-    if (!isUpstream && !isDownstream) {
-      return { ...e, zIndex: 0, style: { ...e.style, opacity: 0.22 } };
+    if (!isUpstreamPath && !isDownstreamPath) {
+      return { ...e, animated: false, zIndex: 0, style: { ...e.style, opacity: DIMMED_OPACITY } };
     }
 
     const color = isCycle
       ? LINEAGE_COLORS.cycle
-      : isUpstream
+      : isUpstreamPath
         ? LINEAGE_COLORS.upstream
         : LINEAGE_COLORS.downstream;
     return {
@@ -140,7 +185,7 @@ export function applySelectionHighlight(
       style: {
         ...e.style,
         stroke: color,
-        strokeWidth: 2.6,
+        strokeWidth: 2.4,
         opacity: 1,
       },
     };
@@ -419,7 +464,7 @@ export function buildPlannerDag(
       },
       style: {
         stroke: isCycle ? LINEAGE_COLORS.cycle : LINEAGE_COLORS.base,
-        strokeWidth: isCycle ? 2.4 : 1.6,
+        strokeWidth: isCycle ? 2.4 : 1.4,
         strokeDasharray: isCycle ? '5 4' : undefined,
       },
     };
@@ -439,6 +484,7 @@ export const MedallionNodeCard: React.FC<NodeProps<LineageNodeData>> = ({ data }
         'dag-node',
         `dag-node--${data.tier}`,
         data.isSelected ? 'dag-node--selected' : '',
+        data.lineageRole ? `dag-node--${data.lineageRole}` : '',
         data.isDimmed ? 'dag-node--dimmed' : '',
         data.inCycle ? 'dag-node--cycle' : '',
       ]
@@ -493,15 +539,57 @@ interface GraphViewProps {
   report: ExecutionReport | null;
   selectedNodeId: string | null;
   onSelectNode: (nodeData: LineageNodeData) => void;
+  onClearSelection: () => void;
   onFocusModelLineage: (modelName: string) => void;
+  /** Optional trailing control (e.g. the inspector toggle) rendered in the legend bar. */
+  toolbarEnd?: React.ReactNode;
 }
+
+/** Legend for tiers plus, while a node is selected, the lineage highlight swatches. */
+export const LineageLegend: React.FC<{ hasSelection: boolean }> = ({ hasSelection }) => (
+  <div className="graph-legend-items">
+    {hasSelection ? (
+      <>
+        <span className="graph-legend-item">
+          <i className="legend-swatch legend-swatch--selected" /> Selected
+        </span>
+        <span className="graph-legend-item">
+          <i className="legend-swatch legend-swatch--upstream" /> Upstream
+        </span>
+        <span className="graph-legend-item">
+          <i className="legend-swatch legend-swatch--downstream" /> Downstream
+        </span>
+      </>
+    ) : (
+      <>
+        <span className="graph-legend-item">
+          <i className="legend-dot legend-dot--source" /> Source
+        </span>
+        <span className="graph-legend-item">
+          <i className="legend-dot legend-dot--bronze" /> Bronze
+        </span>
+        <span className="graph-legend-item">
+          <i className="legend-dot legend-dot--silver" /> Silver
+        </span>
+        <span className="graph-legend-item">
+          <i className="legend-dot legend-dot--gold" /> Gold
+        </span>
+        <span className="graph-legend-item">
+          <i className="legend-dot legend-dot--platinum" /> Platinum
+        </span>
+      </>
+    )}
+  </div>
+);
 
 export const GraphView: React.FC<GraphViewProps> = ({
   planner,
   report,
   selectedNodeId,
   onSelectNode,
+  onClearSelection,
   onFocusModelLineage,
+  toolbarEnd,
 }) => {
   const { nodes, edges, cycleNodeIds } = useMemo(
     () => buildPlannerDag(planner, selectedNodeId, report),
@@ -511,9 +599,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
   if (!planner || nodes.length === 0) {
     return (
       <div className="graph-empty-state">
-        <h3>No Medallion DAG Nodes Found</h3>
+        <h3>No lineage to show yet</h3>
         <p>
-          Add <code>sources</code> and <code>models</code> inside <code>planner.json</code> (or upload a contract file) to render the interactive Dagre lineage graph.
+          Add <code>sources</code> and <code>models</code> to <code>planner.json</code> (or upload a contract from Files) to render the project graph.
         </p>
       </div>
     );
@@ -522,37 +610,16 @@ export const GraphView: React.FC<GraphViewProps> = ({
   return (
     <div className="graph-canvas-wrapper">
       <div className="graph-legend-bar">
-        <div className="graph-legend-items">
-          <span className="graph-legend-item">
-            <i className="legend-dot legend-dot--source" /> Sources
-          </span>
-          <span className="graph-legend-item">
-            <i className="legend-dot legend-dot--bronze" /> Bronze (stg_)
-          </span>
-          <span className="graph-legend-item">
-            <i className="legend-dot legend-dot--silver" /> Silver (int_)
-          </span>
-          <span className="graph-legend-item">
-            <i className="legend-dot legend-dot--gold" /> Gold (dim_)
-          </span>
-          <span className="graph-legend-item">
-            <i className="legend-dot legend-dot--platinum" /> Platinum (fct_)
-          </span>
+        <LineageLegend hasSelection={Boolean(selectedNodeId)} />
+        <div className="graph-legend-end">
           {cycleNodeIds.size > 0 && (
-            <span className="ide-badge badge-failed">
-              ⚠ Cycle Detected ({cycleNodeIds.size} nodes)
-            </span>
+            <span className="ide-badge badge-failed">Cycle · {cycleNodeIds.size} nodes</span>
           )}
+          <span className="graph-legend-hint">
+            {selectedNodeId ? 'Click empty canvas to clear' : 'Click a node to trace lineage · double-click to focus'}
+          </span>
+          {toolbarEnd}
         </div>
-        <span className="graph-legend-hint">
-          {selectedNodeId ? (
-            <>
-              <i className="legend-line legend-line--upstream" /> Upstream
-              <i className="legend-line legend-line--downstream" /> Downstream •
-            </>
-          ) : null}{' '}
-          Click node to inspect • Double-click model for focused lineage
-        </span>
       </div>
 
       <div className="graph-flow-area">
@@ -565,6 +632,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           minZoom={0.25}
           maxZoom={1.75}
           onNodeClick={(_, node) => onSelectNode(node.data)}
+          onPaneClick={onClearSelection}
           onNodeDoubleClick={(_, node) => {
             if (node.data.modelSpec) {
               onSelectNode(node.data);
@@ -572,12 +640,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
             }
           }}
         >
-          <Background color="#1e293b" gap={18} size={1} />
+          <Background color="#24262c" gap={20} size={1} />
           <Controls showInteractive={false} />
           <MiniMap
             nodeStrokeWidth={2}
-            maskColor="rgba(9, 13, 22, 0.72)"
-            style={{ background: '#0f1624', border: '1px solid #243146' }}
+            maskColor="rgba(14, 15, 17, 0.72)"
+            style={{ background: '#141518', border: '1px solid #2a2c32' }}
           />
         </ReactFlow>
       </div>

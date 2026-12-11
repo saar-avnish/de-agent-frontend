@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Upload, Sparkles, RotateCcw, RefreshCw } from 'lucide-react';
+import { RefreshCw, RotateCcw, Upload, WandSparkles, X } from 'lucide-react';
 import { DENIED_REASONS } from '../../../config/rbac';
 import { GuardedButton } from '../GuardedButton';
 
@@ -8,16 +8,19 @@ interface SidebarActionsProps {
   onFormatJson: () => void;
   onResetBlueprint: () => void;
   onRefreshArtifacts: () => void;
+  onClose: () => void;
   loadingArtifacts: boolean;
   plannerJsonError: string | null;
   canEditPlanner: boolean;
 }
 
+/** Files drawer header: title plus Upload / Format / Reset / Refresh and close. */
 export const SidebarActions: React.FC<SidebarActionsProps> = ({
   onUploadFile,
   onFormatJson,
   onResetBlueprint,
   onRefreshArtifacts,
+  onClose,
   loadingArtifacts,
   plannerJsonError,
   canEditPlanner,
@@ -27,66 +30,81 @@ export const SidebarActions: React.FC<SidebarActionsProps> = ({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      onUploadFile(file);
-    }
+    if (file) onUploadFile(file);
     e.target.value = '';
   };
 
   return (
-    <div className="sidebar-actions">
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".json"
-        style={{ display: 'none' }}
-        onChange={handleFileChange}
-      />
+    <div className="drawer-header">
+      <span className="drawer-title">Files</span>
 
-      <GuardedButton
-        allowed={canEditPlanner}
-        deniedReason={lockedReason}
-        className="ide-btn sidebar-action-btn"
-        onClick={() => fileInputRef.current?.click()}
-        title="Upload local planner.json contract"
-      >
-        <Upload size={13} />
-        <span>Upload JSON</span>
-      </GuardedButton>
+      <div className="drawer-actions">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json"
+          style={{ display: 'none' }}
+          onChange={handleFileChange}
+        />
 
-      <GuardedButton
-        allowed={canEditPlanner}
-        deniedReason={lockedReason}
-        className="ide-btn ide-btn-ghost"
-        onClick={onFormatJson}
-        disabled={Boolean(plannerJsonError)}
-        title="Format planner.json"
-        aria-label="Format planner.json"
-      >
-        <Sparkles size={13} />
-      </GuardedButton>
+        <GuardedButton
+          allowed={canEditPlanner}
+          deniedReason={lockedReason}
+          className="icon-btn icon-btn--sm"
+          onClick={() => fileInputRef.current?.click()}
+          title="Upload planner.json"
+          aria-label="Upload planner.json"
+        >
+          <Upload size={14} />
+        </GuardedButton>
 
-      <GuardedButton
-        allowed={canEditPlanner}
-        deniedReason={lockedReason}
-        className="ide-btn ide-btn-ghost"
-        onClick={onResetBlueprint}
-        title="Clear / Reset planner.json blueprint"
-        aria-label="Clear / Reset planner.json blueprint"
-      >
-        <RotateCcw size={13} />
-      </GuardedButton>
+        <GuardedButton
+          allowed={canEditPlanner}
+          deniedReason={lockedReason}
+          disabledReason={plannerJsonError ? 'Fix the JSON syntax error before formatting' : null}
+          className="icon-btn icon-btn--sm"
+          onClick={onFormatJson}
+          disabled={Boolean(plannerJsonError)}
+          title="Format planner.json"
+          aria-label="Format planner.json"
+        >
+          <WandSparkles size={14} />
+        </GuardedButton>
 
-      <button
-        type="button"
-        className="ide-btn ide-btn-ghost"
-        onClick={onRefreshArtifacts}
-        disabled={loadingArtifacts}
-        title="Refresh synthesized workspace artifacts"
-        aria-label="Refresh artifacts"
-      >
-        <RefreshCw size={13} className={loadingArtifacts ? 'spin-icon' : ''} />
-      </button>
+        <GuardedButton
+          allowed={canEditPlanner}
+          deniedReason={lockedReason}
+          className="icon-btn icon-btn--sm"
+          onClick={onResetBlueprint}
+          title="Reset planner.json"
+          aria-label="Reset planner.json"
+        >
+          <RotateCcw size={14} />
+        </GuardedButton>
+
+        <button
+          type="button"
+          className="icon-btn icon-btn--sm"
+          onClick={onRefreshArtifacts}
+          disabled={loadingArtifacts}
+          title="Refresh generated files"
+          aria-label="Refresh generated files"
+        >
+          <RefreshCw size={14} className={loadingArtifacts ? 'spin-icon' : ''} />
+        </button>
+
+        <span className="drawer-divider" aria-hidden="true" />
+
+        <button
+          type="button"
+          className="icon-btn icon-btn--sm"
+          onClick={onClose}
+          title="Close Files"
+          aria-label="Close Files"
+        >
+          <X size={14} />
+        </button>
+      </div>
     </div>
   );
 };

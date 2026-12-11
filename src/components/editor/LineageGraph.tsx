@@ -8,6 +8,7 @@ import {
   applySelectionHighlight,
   buildPlannerDag,
   DAG_NODE_TYPES,
+  LineageLegend,
 } from './GraphView';
 import './LineageGraph.css';
 
@@ -19,6 +20,8 @@ interface LineageGraphProps {
   onChangeFocusedModel: (modelName: string) => void;
   onBackToFullDag: () => void;
   onSelectNode: (nodeData: LineageNodeData) => void;
+  onClearSelection: () => void;
+  toolbarEnd?: React.ReactNode;
 }
 
 export const LineageGraph: React.FC<LineageGraphProps> = ({
@@ -29,6 +32,8 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
   onChangeFocusedModel,
   onBackToFullDag,
   onSelectNode,
+  onClearSelection,
+  toolbarEnd,
 }) => {
   // Unhighlighted base DAG; selection styling is applied to the focused subgraph below.
   const fullDag = useMemo(() => buildPlannerDag(planner, null, report), [planner, report]);
@@ -83,9 +88,9 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
     const hasCycle = filteredNodes.some((n) => n.data.inCycle);
     const layouted = applyDagreLayout(filteredNodes, filteredEdges, fullDag.cycleEdgeIds);
 
-    // Highlight the clicked node when it is part of this lineage, otherwise the focused model.
+    // Highlight the clicked node's transitive lineage; a cleared selection shows the plain subgraph.
     const effectiveSelection =
-      selectedNodeId && includedIds.has(selectedNodeId) ? selectedNodeId : focusId;
+      selectedNodeId && includedIds.has(selectedNodeId) ? selectedNodeId : null;
     const highlighted = applySelectionHighlight(layouted, filteredEdges, effectiveSelection);
     return { subNodes: highlighted.nodes, subEdges: highlighted.edges, cycleAlert: hasCycle };
   }, [activeModel, fullDag, selectedNodeId]);
@@ -93,8 +98,8 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
   if (!planner || models.length === 0) {
     return (
       <div className="graph-empty-state">
-        <h3>No Models Available for Lineage Inspection</h3>
-        <p>Define at least one model in <code>planner.json</code> to trace upstream sources and downstream marts.</p>
+        <h3>No models to trace</h3>
+        <p>Define at least one model in <code>planner.json</code> to trace its upstream sources and downstream marts.</p>
       </div>
     );
   }
@@ -107,15 +112,15 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
             type="button"
             className="ide-btn"
             onClick={onBackToFullDag}
-            title="Switch to Full Project Medallion DAG"
+            title="Back to the full project graph"
           >
             <ArrowLeft size={13} />
-            <span>Full Project DAG</span>
+            <span>All models</span>
           </button>
 
           <div className="lineage-model-picker">
             <GitFork size={13} className="lineage-icon" />
-            <span>Focus Model:</span>
+            <span>Focus</span>
             <select
               className="lineage-select"
               value={activeModel || ''}
@@ -132,14 +137,12 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
         </div>
 
         <div className="lineage-toolbar-right">
-          {cycleAlert && (
-            <span className="ide-badge badge-failed">
-              ⚠ Circular Dependency Highlighted in Red
-            </span>
-          )}
+          <LineageLegend hasSelection={Boolean(selectedNodeId) && subNodes.some((n) => n.data.isSelected)} />
+          {cycleAlert && <span className="ide-badge badge-failed">Cycle</span>}
           <span className="lineage-count-pill">
-            {subNodes.length} nodes • {subEdges.length} edges
+            {subNodes.length} nodes · {subEdges.length} edges
           </span>
+          {toolbarEnd}
         </div>
       </div>
 
@@ -158,8 +161,9 @@ export const LineageGraph: React.FC<LineageGraphProps> = ({
               onChangeFocusedModel(node.data.modelSpec.name);
             }
           }}
+          onPaneClick={onClearSelection}
         >
-          <Background color="#1e293b" gap={18} size={1} />
+          <Background color="#24262c" gap={20} size={1} />
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>

@@ -1,16 +1,13 @@
 import React, { useMemo } from 'react';
-import { PanelLeftOpen } from 'lucide-react';
 import { SidebarProps } from './types';
 import { buildProjectTree } from './utils';
-import { SidebarHeader } from './SidebarHeader';
 import { SidebarActions } from './SidebarActions';
 import { FileTree } from './FileTree';
 
+/** Left Files drawer. Rendered only while open; the header's Files toggle opens it. */
 export const Sidebar: React.FC<SidebarProps> = ({
   collapsed,
   onToggleCollapse,
-  projectName,
-  warehouse,
   plannerContent,
   plannerDirty,
   plannerJsonError,
@@ -30,35 +27,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
     [plannerContent, artifacts, canEditPlanner, canEditProfiles]
   );
 
-  if (collapsed) {
-    return (
-      <aside className="ide-sidebar ide-sidebar--collapsed" aria-label="Project Explorer">
-        <button
-          type="button"
-          className="ide-btn ide-btn-ghost"
-          onClick={onToggleCollapse}
-          title="Expand Project Explorer"
-          aria-label="Expand Project Explorer"
-        >
-          <PanelLeftOpen size={16} />
-        </button>
-      </aside>
-    );
-  }
+  if (collapsed) return null;
 
   return (
-    <aside className="ide-sidebar" aria-label="Project Explorer">
-      <SidebarHeader
-        projectName={projectName}
-        warehouse={warehouse}
-        onCollapse={onToggleCollapse}
-      />
-
+    <aside id="files-drawer" className="ide-sidebar" aria-label="Files">
       <SidebarActions
         onUploadFile={onUploadFile}
         onFormatJson={onFormatJson}
         onResetBlueprint={onResetBlueprint}
         onRefreshArtifacts={onRefreshArtifacts}
+        onClose={onToggleCollapse}
         loadingArtifacts={loadingArtifacts}
         plannerJsonError={plannerJsonError}
         canEditPlanner={canEditPlanner}
@@ -73,8 +51,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       />
 
       <div className="sidebar-footer">
-        <span>{artifacts.length} generated artifact{artifacts.length === 1 ? '' : 's'}</span>
-        <span>:memory:</span>
+        <span>
+          {artifacts.length} generated file{artifacts.length === 1 ? '' : 's'}
+        </span>
       </div>
     </aside>
   );

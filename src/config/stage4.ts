@@ -1,6 +1,6 @@
 import { ExecutionReport, GitOpsPullRequest, PromotionStatus } from '../types';
 
-export const STAGE4_TITLE = 'Stage 4: RBAC Production Approval & GitOps Release Gate';
+export const STAGE4_TITLE = 'Production Release';
 
 export function getPromotionStatus(report: ExecutionReport | null): PromotionStatus {
   return (report?.promotion_status as PromotionStatus) || 'NOT_REQUESTED';
@@ -27,8 +27,8 @@ export interface Stage4Eligibility {
 export function getStage4Eligibility(report: ExecutionReport | null): Stage4Eligibility {
   const status = getPromotionStatus(report);
   let requestBlockedReason: string | null = null;
-  if (!report) requestBlockedReason = 'Run Stage 1 → 3 first';
-  else if (!isStage3Verified(report)) requestBlockedReason = 'Stages 1–3 must all pass before promotion';
+  if (!report) requestBlockedReason = 'Run the pipeline first';
+  else if (!isStage3Verified(report)) requestBlockedReason = 'All checks must pass before promotion';
   else if (status === 'PENDING_APPROVAL') requestBlockedReason = 'Promotion already awaiting admin approval';
   else if (status === 'PROMOTED' || status === 'APPROVED') requestBlockedReason = 'Execution already promoted to production';
 
@@ -37,7 +37,7 @@ export function getStage4Eligibility(report: ExecutionReport | null): Stage4Elig
       ? null
       : status === 'PROMOTED'
         ? 'Execution already promoted to production'
-        : 'Request Stage 4 promotion first';
+        : 'Request promotion first';
 
   return {
     status,

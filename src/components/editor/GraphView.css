@@ -10,21 +10,32 @@
 
 .graph-legend-bar {
   flex-shrink: 0;
+  height: var(--pane-toolbar-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.45rem 0.85rem;
+  padding: 0 0.5rem 0 0.85rem;
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-subtle);
-  flex-wrap: wrap;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .graph-legend-items {
   display: flex;
   align-items: center;
   gap: 0.85rem;
-  flex-wrap: wrap;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.graph-legend-end {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .graph-legend-item {
@@ -32,8 +43,9 @@
   align-items: center;
   gap: 0.35rem;
   font-size: 0.72rem;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .legend-dot {
@@ -42,15 +54,30 @@
   border-radius: 50%;
 }
 
-.legend-dot--source { background: #64748b; }
+.legend-dot--source { background: #6b7280; }
 .legend-dot--bronze { background: #38bdf8; }
 .legend-dot--silver { background: #c084fc; }
 .legend-dot--gold { background: #fbbf24; }
 .legend-dot--platinum { background: #10b981; }
 
+.legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 2px solid;
+}
+
+.legend-swatch--selected { border-color: #f59e0b; background: rgba(245, 158, 11, 0.25); }
+.legend-swatch--upstream { border-color: #38bdf8; background: rgba(56, 189, 248, 0.2); }
+.legend-swatch--downstream { border-color: #10b981; background: rgba(16, 185, 129, 0.2); }
+
 .graph-legend-hint {
   font-size: 0.7rem;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .graph-flow-area {
@@ -87,39 +114,33 @@
   width: 228px;
   min-height: 84px;
   padding: 0.55rem 0.7rem;
-  border-radius: 0.55rem;
-  background: #131c2e;
-  border: 1px solid #2b3b55;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+  border-radius: 0.5rem;
+  background: #18191d;
+  border: 1px solid #2e3037;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
   display: flex;
   flex-direction: column;
   gap: 0.28rem;
   position: relative;
-  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease, opacity 0.18s ease,
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.18s ease,
     background-color 0.14s ease;
 }
 
 .dag-node:hover {
-  border-color: #4b658c;
+  border-color: #4a4d57;
 }
 
-.dag-node--source { border-top: 3px solid #64748b; }
+.dag-node--source { border-top: 3px solid #6b7280; }
 .dag-node--bronze { border-top: 3px solid #38bdf8; }
 .dag-node--silver { border-top: 3px solid #c084fc; }
 .dag-node--gold { border-top: 3px solid #fbbf24; }
 .dag-node--platinum { border-top: 3px solid #10b981; }
 
-/* High-contrast active state: amber-gold never collides with Bronze (#38bdf8) nodes or default edges */
+/* Selected node: amber border + glow */
 .dag-node--selected {
-  border-color: #f59e0b;
-  border-top-color: #f59e0b;
-  background: #1b2942;
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.45), 0 10px 28px rgba(245, 158, 11, 0.28);
-  z-index: 2;
-}
-
-.dag-node--selected:hover {
-  border-color: #fbbf24;
+  border: 2px solid #f59e0b;
+  background: #221d12;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.32), 0 0 22px rgba(245, 158, 11, 0.38);
 }
 
 .dag-node--selected .dag-node-name {
@@ -142,25 +163,35 @@
   pointer-events: none;
 }
 
-/* Nodes outside the selected node's direct lineage recede */
+/* Transitive lineage: every ancestor (upstream) and descendant (downstream) of the selection */
+.dag-node--upstream {
+  border: 2px solid #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.dag-node--downstream {
+  border: 2px solid #10b981;
+  background: rgba(16, 185, 129, 0.1);
+}
+
+/* Unrelated nodes recede */
 .dag-node--dimmed {
-  opacity: 0.48;
+  opacity: 0.22;
 }
 
 .dag-node--dimmed:hover {
-  opacity: 0.8;
+  opacity: 0.6;
 }
 
 .dag-node--cycle {
   border-color: #f43f5e !important;
-  border-top-color: #f43f5e !important;
-  background: rgba(76, 5, 25, 0.65);
+  background: rgba(76, 5, 25, 0.6);
   box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.35), 0 8px 20px rgba(244, 63, 94, 0.22);
 }
 
 /* A selected node inside a cycle keeps the red error fill but gains the amber selection ring */
 .dag-node--cycle.dag-node--selected {
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), 0 10px 28px rgba(244, 63, 94, 0.3) !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), 0 0 22px rgba(244, 63, 94, 0.3) !important;
 }
 
 .dag-node-top {
@@ -196,7 +227,7 @@
   font-family: var(--font-mono);
   font-size: 0.78rem;
   font-weight: 700;
-  color: #f8fafc;
+  color: var(--text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -221,8 +252,8 @@
 .dag-handle {
   width: 7px !important;
   height: 7px !important;
-  background: #38bdf8 !important;
-  border: 1px solid #0b101b !important;
+  background: #6b7280 !important;
+  border: 1px solid #111214 !important;
 }
 
 /* Override ReactFlow Controls theme */
@@ -244,15 +275,7 @@
   fill: var(--text-primary) !important;
 }
 
-/* Lineage legend swatches (shown while a node is selected) */
-.legend-line {
-  display: inline-block;
-  width: 14px;
-  height: 3px;
-  margin: 0 0.25rem 0 0.4rem;
-  border-radius: 2px;
-  vertical-align: middle;
+/* Animated highlighted edges render above dimmed ones */
+.react-flow__edge.animated path {
+  stroke-dasharray: 6 4;
 }
-
-.legend-line--upstream { background: #f59e0b; }
-.legend-line--downstream { background: #10b981; }

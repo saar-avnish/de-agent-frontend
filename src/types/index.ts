@@ -142,18 +142,20 @@ export type PermissionKey =
 
 export type PermissionFlags = Record<PermissionKey, boolean>;
 
+/** Upstream-asserted caller (authorization only: identity comes from trusted proxy headers). */
 export interface ActorContext {
   user_id: string;
   email: string | null;
   role: UserRole;
   upstream_layers: string[];
+  allowed_domains: string[];
   permissions: PermissionFlags;
 }
 
-export interface AuthMeResponse {
+/** GET /api/context/actor */
+export interface ActorContextResponse {
   actor: Omit<ActorContext, 'permissions'> & Partial<PermissionFlags>;
   permissions: PermissionFlags;
-  rbac_strict: boolean;
 }
 
 export interface GitOpsPullRequest {
@@ -204,6 +206,7 @@ export interface WorkspaceFile {
   content: string;
   custom_override?: boolean;
   pii_masked?: boolean;
+  secrets_redacted?: boolean;
 }
 
 export interface RuntimeConfig {
@@ -228,7 +231,7 @@ export interface HealthStatus {
   service: string;
   stage_max: string;
   stages: string[];
-  rbac_strict?: boolean;
+  rbac?: string;
 }
 
 // IDE Workbench Types
@@ -279,6 +282,8 @@ export interface LineageNodeData {
   inCycle?: boolean;
   isSelected?: boolean;
   isDimmed?: boolean;
+  /** Transitive relation to the selected node: every ancestor is upstream, every descendant downstream. */
+  lineageRole?: 'upstream' | 'downstream';
   modelSpec?: ModelSpec;
   sourceSpec?: {
     sourceName: string;

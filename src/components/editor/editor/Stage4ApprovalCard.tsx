@@ -52,7 +52,7 @@ export const Stage4ApprovalCard: React.FC<Stage4ApprovalCardProps> = ({ report, 
 
       <div className="diag-stage3-metrics">
         <div className="diag-stage3-metric">
-          <span className="diag-stage3-metric-label">Active Actor</span>
+          <span className="diag-stage3-metric-label">Actor</span>
           <span className="diag-stage3-metric-value">
             {ROLE_LABELS[actor.role]} • {actor.user_id}
           </span>
@@ -62,9 +62,9 @@ export const Stage4ApprovalCard: React.FC<Stage4ApprovalCardProps> = ({ report, 
           <span className="diag-stage3-metric-value wrap-anywhere">{upstream}</span>
         </div>
         <div className="diag-stage3-metric">
-          <span className="diag-stage3-metric-label">Gate 4 Telemetry</span>
+          <span className="diag-stage3-metric-label">Release</span>
           <span className="diag-stage3-metric-value">
-            {gate4 ? `${gate4.status} • ${gate4.details?.target_warehouse ?? '—'}` : 'Not executed'}
+            {gate4 ? `${gate4.status} · ${gate4.details?.target_warehouse ?? '—'}` : 'Not started'}
           </span>
         </div>
         <div className="diag-stage3-metric">
@@ -80,8 +80,8 @@ export const Stage4ApprovalCard: React.FC<Stage4ApprovalCardProps> = ({ report, 
           </span>
         </div>
         <div className="diag-stage3-metric">
-          <span className="diag-stage3-metric-label">RBAC Mode</span>
-          <span className="diag-stage3-metric-value">{stage4.rbacStrict ? 'STRICT' : 'PERMISSIVE'}</span>
+          <span className="diag-stage3-metric-label">Allowed Domains</span>
+          <span className="diag-stage3-metric-value wrap-anywhere">{actor.allowed_domains.join(', ')}</span>
         </div>
       </div>
 
@@ -133,10 +133,10 @@ export const Stage4ApprovalCard: React.FC<Stage4ApprovalCardProps> = ({ report, 
           className="ide-btn ide-btn-primary stage4-approve-btn"
           onClick={stage4.onApproveProduction}
           disabled={!eligibility.canApprove || stage4.busy !== null}
-          title="Run Stage 4 and export the GitOps release PR"
+          title="Approve and export the production release pull request"
         >
           <Rocket size={13} />
-          <span>{stage4.busy === 'approve' ? 'Promoting…' : 'Approve & Promote to Prod'}</span>
+          <span>{stage4.busy === 'approve' ? 'Promoting…' : 'Approve & Promote'}</span>
         </GuardedButton>
 
         {isAdmin && eligibility.status === 'PENDING_APPROVAL' && (
@@ -187,7 +187,7 @@ export const Stage4ApprovalCard: React.FC<Stage4ApprovalCardProps> = ({ report, 
         <span className="diag-muted">
           {eligibility.status === 'PENDING_APPROVAL'
             ? 'Awaiting admin approval. PR_SUMMARY.md is generated when the release is promoted.'
-            : 'PR_SUMMARY.md and the GitOps release payload appear here after an admin approves the promotion.'}
+            : 'PR_SUMMARY.md and the release payload appear here after an admin approves the promotion.'}
         </span>
       )}
     </div>

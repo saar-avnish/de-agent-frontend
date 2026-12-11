@@ -1,18 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Check,
-  Copy,
+  Code2,
   Cpu,
+  FolderOpen,
+  ListChecks,
+  PanelRight,
   Play,
   Rocket,
-  Send,
-  ShieldCheck,
+  Share2,
   Terminal,
-  Zap,
 } from 'lucide-react';
 import { apiClient } from '../../config/api';
-import { DENIED_REASONS, ROLE_LABELS, USER_ROLES } from '../../config/rbac';
-import { getG4Badge, getStage4Eligibility } from '../../config/stage4';
+import { DENIED_REASONS, ROLE_LABELS } from '../../config/rbac';
+import { getStage4Eligibility } from '../../config/stage4';
 import {
   ExecutionReport,
   FileTreeNode,
@@ -21,7 +21,6 @@ import {
   ModelSpec,
   RuntimeConfig,
   Stage4ApprovalResponse,
-  UserRole,
   WorkspaceViewMode,
 } from '../../types';
 import { DbtInitModal } from '../dbt/DbtInitModal';
@@ -34,8 +33,10 @@ import {
 import { inferMedallionTier } from '../editor/GraphView';
 import { MetadataSidebar } from '../editor/MetadataSidebar';
 import { ConfirmModal } from './ConfirmModal';
+import { ExecutionStrip } from './ExecutionStrip';
 import { GuardedButton } from './GuardedButton';
 import { LogResultModal } from './LogResultModal';
+import { RunProgressBar, RunStepStatus } from './RunProgress';
 import {
   BLUEPRINT_FILE_PATH,
   PROFILES_FILE_PATH,
@@ -46,9 +47,26 @@ import {
 } from './Sidebar';
 import { IdeUiState, loadUiState, saveUiState } from './uiState';
 import { useActorContext } from './useActorContext';
+import { WorkspacePopover } from './WorkspacePopover';
+import './MainLayout.css';
 
 const PROFILES_LOCKED_STATUSES = new Set(['PENDING_APPROVAL', 'APPROVED', 'PROMOTED']);
-import './MainLayout.css';
+
+const VIEW_MODES: Array<{ mode: WorkspaceViewMode; label: string; icon: React.ReactNode }> = [
+  { mode: 'code', label: 'Editor', icon: <Code2 size={14} /> },
+  { mode: 'lineage', label: 'Lineage', icon: <Share2 size={14} /> },
+  { mode: 'diagnostics', label: 'Checks', icon: <ListChecks size={14} /> },
+];
+
+/** Simulated step cadence while the single synchronous run request is in flight. */
+const RUN_STEP_ADVANCE_MS = [1200, 4200];
+const RUN_RESULT_LINGER_MS = 3200;
+
+function stepFromStatus(status: string | undefined): RunStepStatus {
+  if (status === 'PASSED') return 'passed';
+  if (status === 'FAILED') return 'failed';
+  return 'skipped';
+}
 
 export const MainLayout: React.FC = () => {
   const [uiState, setUiState] = useState<IdeUiState>(() => loadUiState());
@@ -60,16 +78,16 @@ export const MainLayout: React.FC = () => {
 
   const [runningPipeline, setRunningPipeline] = useState(false);
   const [pipelineError, setPipelineError] = useState<string | null>(null);
+  const [runSteps, setRunSteps] = useState<RunStepStatus[] | null>(null);
+  const runTimersRef = useRef<number[]>([]);
 
-  const [lookupExecId, setLookupExecId] = useState('');
-  const [lookupError, setLookupError] = useState<string | null>(null);
-  const [copiedExecId, setCopiedExecId] = useState(false);
 
   const [selectedNode, setSelectedNode] = useState<LineageNodeData | null>(null);
   const [focusedModelName, setFocusedModelName] = useState<string | null>(null);
 
-  // RBAC caller identity (role switcher drives X-User-Role on every API request)
-  const { actor, role, setRole, rbacStrict, resolvedByBackend } = useActorContext();
+  // Upstream Context (role + allowed domains drive X-User-Role / X-Allowed-Domains on every request)
+  const { actor, role, setRole, allowedDomains, setAllowedDomains, resolvedByBackend } =
+    useActorContext();
   const perms = actor.permissions;
   const canEditPlanner = perms.can_edit_planner;
   const canEditProfiles = perms.can_edit_profiles;
@@ -163,14 +181,15 @@ export const MainLayout: React.FC = () => {
     apiClient.getLatestExecution().then(setExecutionReport).catch(() => {});
   }, []);
 
-  // Role switch: re-read the active execution and its artifacts, since the backend masks PII
-  // per role (can_view_unmasked_pii) and the previous role's errors no longer apply.
+  // Upstream context switch (role or allowed domains): re-read the active execution and its
+  // artifacts, since the backend redacts PII per role and scopes reads to X-Allowed-Domains.
+  // If the execution falls outside the new domain scope, fall back to the latest accessible one.
   const executionIdRef = useRef<string | null>(null);
   executionIdRef.current = executionReport?.execution_id ?? null;
-  const isFirstRoleRender = useRef(true);
+  const isFirstContextRender = useRef(true);
   useEffect(() => {
-    if (isFirstRoleRender.current) {
-      isFirstRoleRender.current = false;
+    if (isFirstContextRender.current) {
+      isFirstContextRender.current = false;
       return;
     }
     setStage4Error(null);
@@ -180,11 +199,18 @@ export const MainLayout: React.FC = () => {
     if (!execId) return;
     apiClient
       .getExecution(execId)
-      .then(setExecutionReport)
-      .catch(() => {});
-    refreshArtifacts();
-    // refreshArtifacts is recreated each render; the role is the only trigger here.
-  }, [role]);
+      .then((fresh) => {
+        setExecutionReport(fresh);
+        refreshArtifacts();
+      })
+      .catch(() =>
+        apiClient
+          .getLatestExecution()
+          .then(setExecutionReport)
+          .catch(() => setExecutionReport(null))
+      );
+    // refreshArtifacts is recreated each render; the upstream context is the only trigger here.
+  }, [role, allowedDomains]);
 
   const reloadExecution = useCallback(async (execId: string) => {
     const fresh = await apiClient.getExecution(execId);
@@ -301,32 +327,67 @@ export const MainLayout: React.FC = () => {
     [artifacts, openFileTab, syncModelFocusFromFilePath, updateUiState, canEditPlanner, canEditProfiles]
   );
 
+  const clearRunTimers = () => {
+    runTimersRef.current.forEach((t) => window.clearTimeout(t));
+    runTimersRef.current = [];
+  };
+  useEffect(() => clearRunTimers, []);
+
   const handleRunPipeline = async () => {
-    if (!parsedPlanner || !perms.can_run_pipeline) return;
+    if (!parsedPlanner || !perms.can_run_pipeline || runningPipeline) return;
+    clearRunTimers();
     setRunningPipeline(true);
     setPipelineError(null);
+    setRunSteps(['active', 'pending', 'pending', 'pending']);
+    RUN_STEP_ADVANCE_MS.forEach((delay, i) => {
+      runTimersRef.current.push(
+        window.setTimeout(() => {
+          setRunSteps((prev) => {
+            if (!prev || prev[i] !== 'active') return prev;
+            const next = [...prev];
+            next[i] = 'passed';
+            next[i + 1] = 'active';
+            return next;
+          });
+        }, delay)
+      );
+    });
+
+    let finalSteps: RunStepStatus[];
     try {
       const report = await apiClient.runStagesToStage3(parsedPlanner);
       setExecutionReport(report);
       setStage4Error(null);
       setProfilesSavedAt(null);
       markClean();
-      if (!report.success || report.short_circuited) {
-        updateUiState({ activeViewMode: 'diagnostics' });
-      }
+      const s1 = report.stages.find((s) => s.stage_name.startsWith('Stage 1:'));
+      const s2 = report.stages.find((s) => s.stage_name.startsWith('Stage 2:'));
+      const s3 = report.gate_3 || report.stages.find((s) => s.stage_name.startsWith('Stage 3:'));
+      const passed = report.success && !report.short_circuited;
+      finalSteps = [
+        stepFromStatus(s1?.status),
+        stepFromStatus(s2?.status),
+        stepFromStatus(s3?.status),
+        passed ? 'passed' : 'failed',
+      ];
+      if (!passed) updateUiState({ activeViewMode: 'diagnostics' });
     } catch (err: any) {
-      setPipelineError(err.message || 'Stage 1 -> Stage 3 execution failed');
+      setPipelineError(err.message || 'Pipeline run failed');
       updateUiState({ activeViewMode: 'diagnostics' });
+      finalSteps = ['failed', 'skipped', 'skipped', 'failed'];
     } finally {
+      clearRunTimers();
       setRunningPipeline(false);
     }
+    setRunSteps(finalSteps);
+    runTimersRef.current.push(window.setTimeout(() => setRunSteps(null), RUN_RESULT_LINGER_MS));
   };
 
   // ---------------------------------------------------------------- profiles.yml (Maintainer/Admin)
 
   const promotionStatus = executionReport?.promotion_status || 'NOT_REQUESTED';
   const profilesSaveBlockedReason = !executionReport
-    ? 'Run Stage 1 → 3 first: profiles.yml overrides are stored per execution'
+    ? 'Run the pipeline first: profiles.yml overrides are stored per execution'
     : PROFILES_LOCKED_STATUSES.has(promotionStatus)
       ? `profiles.yml is locked while the execution is ${promotionStatus.replace(/_/g, ' ')}`
       : null;
@@ -352,7 +413,6 @@ export const MainLayout: React.FC = () => {
   // ---------------------------------------------------------------- Stage 4 (RBAC promotion)
 
   const stage4Eligibility = getStage4Eligibility(executionReport);
-  const g4Badge = getG4Badge(executionReport);
 
   const runStage4Action = async (action: Stage4Action, fn: (execId: string) => Promise<void>) => {
     if (!executionReport) return;
@@ -362,7 +422,7 @@ export const MainLayout: React.FC = () => {
     try {
       await fn(execId);
     } catch (err: any) {
-      setStage4Error(err.message || `Stage 4 ${action} failed`);
+      setStage4Error(err.message || `Promotion ${action} failed`);
       // The backend may have changed state (e.g. a failed export records gate_4): resync.
       reloadExecution(execId).catch(() => {});
     } finally {
@@ -385,8 +445,8 @@ export const MainLayout: React.FC = () => {
     const branch = targetBranch.trim() || 'main';
     setConfirmState({
       isOpen: true,
-      title: 'Approve & Promote to Production?',
-      message: `Run Stage 4 for ${execId} and export the GitOps release PR against "${branch}". This approval is recorded in the audit log under ${actor.user_id} (${ROLE_LABELS[actor.role]}).`,
+      title: 'Approve and promote to production?',
+      message: `Export the release pull request for ${execId} against "${branch}". This approval is recorded in the audit log under ${actor.user_id} (${ROLE_LABELS[actor.role]}).`,
       confirmLabel: 'Approve & Promote',
       onConfirm: () => {
         setConfirmState((s) => ({ ...s, isOpen: false }));
@@ -408,26 +468,9 @@ export const MainLayout: React.FC = () => {
     });
   };
 
-  const handleExecutionLookup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetId = lookupExecId.trim();
-    setLookupError(null);
-    try {
-      const fetched = targetId
-        ? await apiClient.getExecution(targetId)
-        : await apiClient.getLatestExecution();
-      setExecutionReport(fetched);
-      setLookupExecId('');
-    } catch (err: any) {
-      setLookupError(err.message || 'Not found');
-    }
-  };
-
-  const handleCopyExecId = () => {
-    if (!executionReport) return;
-    navigator.clipboard.writeText(executionReport.execution_id);
-    setCopiedExecId(true);
-    setTimeout(() => setCopiedExecId(false), 1600);
+  const handleExecutionLookup = async (execId: string) => {
+    const fetched = execId ? await apiClient.getExecution(execId) : await apiClient.getLatestExecution();
+    setExecutionReport(fetched);
   };
 
   const handleSelectModelFromInspector = (model: ModelSpec) => {
@@ -442,238 +485,172 @@ export const MainLayout: React.FC = () => {
     });
   };
 
-  const stage1 = executionReport?.stages.find((s) => s.stage_name.includes('Stage 1:'));
-  const stage2 = executionReport?.stages.find((s) => s.stage_name.includes('Stage 2:'));
-  const stage3 =
-    executionReport?.gate_3 ||
-    executionReport?.stages.find((s) => s.stage_name.includes('Stage 3:'));
-  const stage1Status = stage1?.status || 'PENDING';
-  const stage2Status =
-    stage2?.status || (executionReport?.short_circuited ? 'SKIPPED' : 'PENDING');
-  const stage3Status =
-    stage3?.status || (executionReport?.short_circuited ? 'SKIPPED' : 'PENDING');
+  const warehouse = (runtimeConfig?.warehouse || parsedPlanner?.warehouse || 'duckdb').toLowerCase();
+  const dialectLabel = warehouse === 'duckdb' ? 'duckdb · sandbox' : warehouse;
+  const projectName = parsedPlanner?.project_name || runtimeConfig?.project_name || 'Untitled project';
+  const filesOpen = !uiState.sidebarCollapsed;
+  const inspectorOpen = !uiState.metadataCollapsed;
+  const showStrip = Boolean(executionReport) || runSteps !== null;
 
-  const warehouseBadge = (
-    runtimeConfig?.warehouse ||
-    parsedPlanner?.warehouse ||
-    'duckdb'
-  ).toUpperCase();
-  const dialectBadge =
-    warehouseBadge === 'DUCKDB'
-      ? ':sandbox:'
-      : runtimeConfig?.dialect_path || warehouseBadge.toLowerCase();
+  // Contextual Promote: only after a passing run, and only for roles that hold a Stage 4 permission.
+  const promoteMode: 'approve' | 'request' | null =
+    perms.can_approve_production && stage4Eligibility.canApprove
+      ? 'approve'
+      : perms.can_request_promotion && stage4Eligibility.canRequest
+        ? 'request'
+        : null;
+  const handlePromote = () => {
+    if (promoteMode === 'approve') handleApproveProduction();
+    else if (promoteMode === 'request') handleRequestPromotion();
+  };
+
+  const runBlockedReason = !parsedPlanner
+    ? plannerJsonError
+      ? 'Fix the planner.json syntax error first'
+      : 'Add a planner.json contract first'
+    : null;
+
+  const inspectorToggle = (
+    <button
+      type="button"
+      className={`icon-btn icon-btn--sm ${inspectorOpen ? 'is-active' : ''}`}
+      onClick={() => updateUiState({ metadataCollapsed: inspectorOpen })}
+      title={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
+      aria-label={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
+      aria-pressed={inspectorOpen}
+    >
+      <PanelRight size={14} />
+    </button>
+  );
 
   return (
-    <div className="main-layout">
-      {/* Top IDE Command Bar */}
-      <header className="ide-topbar">
-        <div className="ide-topbar-left">
-          <div className="ide-topbar-brand">
-            <Zap size={16} className="ide-topbar-bolt" />
-            <span>DE-AGENT</span>
-            <span className="ide-badge badge-info">Stage 1–4 IDE</span>
-          </div>
-
-          <div
-            className={`ide-role-pill ide-role-pill--${role}`}
-            title={[
-              `User: ${actor.user_id}${actor.email ? ` <${actor.email}>` : ''}`,
-              `Role: ${ROLE_LABELS[actor.role]}`,
-              `Upstream chain: ${actor.upstream_layers.join(' → ') || 'direct'}`,
-              `RBAC: ${rbacStrict ? 'strict' : 'permissive'} • ${resolvedByBackend ? 'resolved by backend' : 'local (backend unreachable)'}`,
-            ].join('\n')}
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="app-header-left">
+          <span className="app-wordmark">DE-Agent</span>
+          <span className="app-header-divider" aria-hidden="true" />
+          <button
+            type="button"
+            className={`ide-btn ide-btn-ghost files-toggle ${filesOpen ? 'is-active' : ''}`}
+            onClick={() => updateUiState({ sidebarCollapsed: filesOpen })}
+            aria-expanded={filesOpen}
+            aria-controls="files-drawer"
+            title={filesOpen ? 'Close Files' : 'Open Files'}
           >
-            <ShieldCheck size={12} />
-            <select
-              className="ide-role-select"
-              value={role}
-              onChange={(e) => setRole(e.target.value as UserRole)}
-              aria-label="Active RBAC role"
-            >
-              {USER_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_LABELS[r]}
-                </option>
-              ))}
-            </select>
-            <span className="ide-role-layers" aria-label="Upstream layer hops">
-              {actor.upstream_layers.length > 0
-                ? `via ${actor.upstream_layers[actor.upstream_layers.length - 1]}${
-                    actor.upstream_layers.length > 1 ? ` +${actor.upstream_layers.length - 1}` : ''
-                  }`
-                : 'direct'}
-            </span>
-          </div>
-
-          <div
-            className="ide-health-pill"
-            title={health ? `${health.service} (${health.stage_max})` : 'Backend Gateway Status'}
-          >
-            <span className={`status-dot ${isOnline ? 'status-dot--online' : 'status-dot--offline'}`} />
-            <span>{isOnline ? 'API Online' : 'API Offline'}</span>
-          </div>
-
-          {executionReport && (
-            <div className="ide-exec-summary">
-              <div className="ide-exec-id-chip" title={`Execution ID: ${executionReport.execution_id}`}>
-                <code>{executionReport.execution_id}</code>
-                <button
-                  type="button"
-                  className="ide-mini-icon-btn"
-                  onClick={handleCopyExecId}
-                  title="Copy Execution ID"
-                  aria-label="Copy Execution ID"
-                >
-                  {copiedExecId ? <Check size={11} /> : <Copy size={11} />}
-                </button>
-              </div>
-
-              <button
-                type="button"
-                className={`ide-badge ide-gate-btn badge-${stage1Status.toLowerCase()}`}
-                onClick={() => updateUiState({ activeViewMode: 'diagnostics' })}
-                title="Inspect Stage 1 Gate Diagnostics"
-              >
-                G1: {stage1Status}
-              </button>
-
-              <button
-                type="button"
-                className={`ide-badge ide-gate-btn badge-${stage2Status.toLowerCase()}`}
-                onClick={() => updateUiState({ activeViewMode: 'diagnostics' })}
-                title="Inspect Stage 2 Gate Diagnostics"
-              >
-                G2: {stage2Status}
-              </button>
-
-              <button
-                type="button"
-                className={`ide-badge ide-gate-btn badge-${stage3Status.toLowerCase()}`}
-                onClick={() => updateUiState({ activeViewMode: 'diagnostics' })}
-                title="Inspect Stage 3 SQL Synthesis & Unit Test Diagnostics"
-              >
-                G3: {stage3Status}
-              </button>
-
-              <button
-                type="button"
-                className={`ide-badge ide-gate-btn badge-${g4Badge.tone}`}
-                onClick={() => updateUiState({ activeViewMode: 'diagnostics' })}
-                title={`Inspect Stage 4 RBAC Production Approval & GitOps Release (promotion_status: ${stage4Eligibility.status})`}
-              >
-                G4: {g4Badge.label}
-              </button>
-            </div>
-          )}
-
-          {pipelineError && (
-            <span className="ide-badge badge-failed wrap-anywhere" title={pipelineError}>
-              Error: {pipelineError}
-            </span>
-          )}
+            <FolderOpen size={14} />
+            <span>Files</span>
+          </button>
+          <span className="app-project" title={projectName}>
+            <span className="app-project-name">{projectName}</span>
+            {plannerDirty && <span className="app-project-dirty" title="Unsaved planner.json changes" />}
+          </span>
         </div>
 
-        <div className="ide-topbar-right">
-          <form className="ide-exec-lookup-form" onSubmit={handleExecutionLookup}>
-            <input
-              type="text"
-              className="ide-exec-lookup-input"
-              placeholder="exec_id / latest"
-              value={lookupExecId}
-              onChange={(e) => {
-                setLookupExecId(e.target.value);
-                if (lookupError) setLookupError(null);
-              }}
-              title={lookupError || 'Load execution by ID (leave empty for latest)'}
-              aria-label="Execution ID lookup"
-            />
-            <button type="submit" className="ide-btn" title="Fetch execution report">
-              Load
+        <nav className="segmented" aria-label="Workspace view">
+          {VIEW_MODES.map(({ mode, label, icon }) => (
+            <button
+              key={mode}
+              type="button"
+              className={`seg-btn ${uiState.activeViewMode === mode ? 'is-active' : ''}`}
+              aria-pressed={uiState.activeViewMode === mode}
+              onClick={() => updateUiState({ activeViewMode: mode })}
+            >
+              {icon}
+              <span>{label}</span>
             </button>
-          </form>
+          ))}
+        </nav>
 
-          {lookupError && (
-            <span className="ide-lookup-err" title={lookupError}>
-              Not found
-            </span>
+        <div className="app-header-right">
+          <GuardedButton
+            allowed={perms.can_run_pipeline}
+            deniedReason={DENIED_REASONS.can_run_pipeline}
+            disabledReason={runningPipeline ? 'A run is in progress' : runBlockedReason}
+            className="ide-btn ide-btn-primary run-btn"
+            onClick={handleRunPipeline}
+            disabled={runningPipeline || Boolean(runBlockedReason)}
+            title="Validate the contract, build the graph, generate SQL and run unit tests"
+            aria-busy={runningPipeline}
+          >
+            <Play size={13} fill="currentColor" />
+            <span>Run</span>
+          </GuardedButton>
+
+          {promoteMode && (
+            <button
+              type="button"
+              className="ide-btn promote-btn"
+              onClick={handlePromote}
+              disabled={stage4Busy !== null}
+              title={
+                promoteMode === 'approve'
+                  ? 'Approve and export the production release'
+                  : 'Request production promotion (admin approval required)'
+              }
+            >
+              <Rocket size={13} />
+              <span>Promote</span>
+            </button>
           )}
+
+          <span className="app-header-divider" aria-hidden="true" />
 
           <GuardedButton
             allowed={perms.can_init_runtime}
             deniedReason={DENIED_REASONS.can_init_runtime}
-            className="ide-btn ide-runtime-btn"
+            className="icon-btn"
             onClick={() => setIsDbtModalOpen(true)}
-            title="Configure dialect and run dbt debug / init"
+            title={`Runtime · ${dialectLabel}`}
+            aria-label="Runtime"
           >
-            <span className="status-dot status-dot--cyan" />
-            <Cpu size={13} />
-            <span>
-              {warehouseBadge} ({dialectBadge})
-            </span>
+            <Cpu size={16} />
+            <span
+              className={`icon-btn-dot ${
+                runtimeConfig?.status === 'INITIALIZED' ? 'icon-btn-dot--ok' : 'icon-btn-dot--warn'
+              }`}
+            />
           </GuardedButton>
 
           <button
             type="button"
-            className="ide-btn"
+            className="icon-btn"
             onClick={() => setIsLogsModalOpen(true)}
-            title="Open raw CLI logs & GoF trace modal"
+            title="Logs"
+            aria-label="Logs"
           >
-            <Terminal size={13} />
-            <span>Logs</span>
+            <Terminal size={16} />
           </button>
 
-          <GuardedButton
-            allowed={perms.can_run_pipeline}
-            deniedReason={DENIED_REASONS.can_run_pipeline}
-            className="ide-btn ide-btn-primary"
-            onClick={handleRunPipeline}
-            disabled={runningPipeline || Boolean(plannerJsonError) || !parsedPlanner}
-          >
-            <Play size={13} />
-            <span>{runningPipeline ? 'Running Stage 1 → 3...' : 'Run Stage 1 → 3'}</span>
-          </GuardedButton>
-
-          <div className="ide-stage4-group" role="group" aria-label="Stage 4 production release">
-            <GuardedButton
-              allowed={perms.can_request_promotion}
-              deniedReason={DENIED_REASONS.can_request_promotion}
-              disabledReason={stage4Eligibility.requestBlockedReason}
-              className="ide-btn ide-btn-collapsible"
-              onClick={handleRequestPromotion}
-              disabled={!stage4Eligibility.canRequest || stage4Busy !== null}
-              title="Request Stage 4 Promotion (admin approval required)"
-              aria-label="Request Stage 4 Promotion"
-            >
-              <Send size={13} />
-              <span>{stage4Busy === 'request' ? 'Requesting…' : 'Request Stage 4 Promotion'}</span>
-            </GuardedButton>
-
-            <GuardedButton
-              allowed={perms.can_approve_production}
-              deniedReason={DENIED_REASONS.can_approve_production}
-              disabledReason={stage4Eligibility.approveBlockedReason}
-              className="ide-btn ide-btn-collapsible stage4-approve-btn"
-              onClick={handleApproveProduction}
-              disabled={!stage4Eligibility.canApprove || stage4Busy !== null}
-              title="Approve & Promote to Prod (Stage 4)"
-              aria-label="Approve & Promote to Prod (Stage 4)"
-            >
-              <Rocket size={13} />
-              <span>{stage4Busy === 'approve' ? 'Promoting…' : 'Approve & Promote to Prod'}</span>
-            </GuardedButton>
-          </div>
+          <WorkspacePopover
+            actor={actor}
+            role={role}
+            onChangeRole={setRole}
+            allowedDomains={allowedDomains}
+            onChangeAllowedDomains={setAllowedDomains}
+            resolvedByBackend={resolvedByBackend}
+            health={health}
+            isOnline={isOnline}
+            onLookupExecution={handleExecutionLookup}
+          />
         </div>
       </header>
 
-      {/* Three-Pane IDE Workbench */}
-      <div className="ide-workbench-body">
+      <RunProgressBar steps={runSteps} />
+
+      {showStrip && (
+        <ExecutionStrip
+          report={executionReport}
+          runSteps={runSteps}
+          runError={pipelineError}
+          dialect={dialectLabel}
+          onOpenChecks={() => updateUiState({ activeViewMode: 'diagnostics' })}
+        />
+      )}
+
+      <div className="app-body">
         <Sidebar
           collapsed={uiState.sidebarCollapsed}
-          onToggleCollapse={() =>
-            updateUiState({ sidebarCollapsed: !uiState.sidebarCollapsed })
-          }
-          projectName={parsedPlanner?.project_name || runtimeConfig?.project_name || 'blueprint'}
-          warehouse={parsedPlanner?.warehouse || runtimeConfig?.warehouse || 'duckdb'}
+          onToggleCollapse={() => updateUiState({ sidebarCollapsed: true })}
           plannerContent={plannerText}
           plannerDirty={plannerDirty}
           plannerJsonError={plannerJsonError}
@@ -697,10 +674,12 @@ export const MainLayout: React.FC = () => {
           planner={parsedPlanner}
           plannerJsonError={plannerJsonError}
           report={executionReport}
+          runError={pipelineError}
           artifacts={artifacts}
           selectedNodeId={selectedNode?.id || null}
           focusedModelName={focusedModelName}
           canEditPlanner={canEditPlanner}
+          inspectorToggle={inspectorToggle}
           profiles={{
             canEdit: canEditProfiles,
             saving: profilesSaving,
@@ -715,7 +694,6 @@ export const MainLayout: React.FC = () => {
           }}
           stage4={{
             actor,
-            rbacStrict,
             busy: stage4Busy,
             error: stage4Error,
             lastRelease: stage4Release,
@@ -734,9 +712,6 @@ export const MainLayout: React.FC = () => {
           onCloseTab={closeTab}
           onChangePlannerText={updatePlannerText}
           onFormatPlanner={formatPlannerJson}
-          onChangeViewMode={(mode: WorkspaceViewMode) =>
-            updateUiState({ activeViewMode: mode })
-          }
           onChangeLineageSubMode={(subMode) =>
             updateUiState({ selectedLineageSubMode: subMode })
           }
@@ -745,7 +720,10 @@ export const MainLayout: React.FC = () => {
             if (nodeData.modelSpec) {
               setFocusedModelName(nodeData.modelSpec.name);
             }
+            // A lineage node click reveals the inspector for that node.
+            if (uiState.metadataCollapsed) updateUiState({ metadataCollapsed: false });
           }}
+          onClearSelection={() => setSelectedNode(null)}
           onFocusModelLineage={(modelName) => setFocusedModelName(modelName)}
           onOpenLogsModal={() => setIsLogsModalOpen(true)}
           onOpenArtifactPath={handleOpenArtifactPath}
@@ -753,9 +731,7 @@ export const MainLayout: React.FC = () => {
 
         <MetadataSidebar
           collapsed={uiState.metadataCollapsed}
-          onToggleCollapse={() =>
-            updateUiState({ metadataCollapsed: !uiState.metadataCollapsed })
-          }
+          onToggleCollapse={() => updateUiState({ metadataCollapsed: true })}
           planner={parsedPlanner}
           report={executionReport}
           selectedNode={selectedNode}
@@ -764,7 +740,6 @@ export const MainLayout: React.FC = () => {
         />
       </div>
 
-      {/* Modals */}
       <DbtInitModal
         isOpen={isDbtModalOpen}
         onClose={() => setIsDbtModalOpen(false)}

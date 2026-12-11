@@ -1,43 +1,57 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiClient, getCallerContext, setCallerContext } from '../../config/api';
+import {
+  apiClient,
+  getCallerContext,
+  normalizeAllowedDomains,
+  setCallerContext,
+} from '../../config/api';
 import { permissionsForRole } from '../../config/rbac';
 import { ActorContext, UserRole } from '../../types';
 
-function localActor(role: UserRole): ActorContext {
+function parseChain(raw: string): string[] {
+  return raw
+    .split(/,|->/)
+    .map((hop) => hop.trim())
+    .filter(Boolean);
+}
+
+function localActor(): ActorContext {
   const ctx = getCallerContext();
   return {
     user_id: ctx.userId,
     email: null,
-    role,
-    upstream_layers: ctx.upstreamChain,
-    permissions: permissionsForRole(role),
+    role: ctx.role,
+    upstream_layers: parseChain(ctx.upstreamChain),
+    allowed_domains: ctx.allowedDomains.split(','),
+    permissions: permissionsForRole(ctx.role),
   };
 }
 
 /**
- * Active IDE caller identity. The selected role is pushed into the API client's caller context
- * (sent as X-User-Role on every request) and then reconciled against the backend's resolved
- * ActorContext from GET /api/auth/me, which stays the source of truth for permission flags.
+ * Active upstream context (authorization-only RBAC: no login/logout). The selected role and allowed
+ * domains are pushed into the API client (sent as X-User-Role / X-Allowed-Domains on every request)
+ * and reconciled against GET /api/context/actor, which stays the source of truth for permissions.
  */
 export function useActorContext() {
   const [role, setRoleState] = useState<UserRole>(() => getCallerContext().role);
-  const [actor, setActor] = useState<ActorContext>(() => localActor(getCallerContext().role));
-  const [rbacStrict, setRbacStrict] = useState(false);
+  const [allowedDomains, setAllowedDomainsState] = useState<string>(
+    () => getCallerContext().allowedDomains
+  );
+  const [actor, setActor] = useState<ActorContext>(() => localActor());
   const [resolvedByBackend, setResolvedByBackend] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setCallerContext({ role });
-    // Optimistic local permissions so the UI locks/unlocks immediately on role switch.
-    setActor(localActor(role));
+    setCallerContext({ role, allowedDomains });
+    // Optimistic local permissions so the UI locks/unlocks immediately on a context switch.
+    setActor(localActor());
     setResolvedByBackend(false);
 
     apiClient
       .getCurrentActor()
-      .then(({ actor: resolved, rbacStrict: strict }) => {
+      .then((resolved) => {
         if (cancelled) return;
         setActor(resolved);
-        setRbacStrict(strict);
         setResolvedByBackend(true);
       })
       .catch(() => {
@@ -47,13 +61,19 @@ export function useActorContext() {
     return () => {
       cancelled = true;
     };
-  }, [role]);
+  }, [role, allowedDomains]);
 
+  // Headers are updated synchronously so no request issued after a switch carries the old context.
   const setRole = useCallback((next: UserRole) => {
-    // Update headers synchronously so no request issued after the switch carries the old role.
     setCallerContext({ role: next });
     setRoleState(next);
   }, []);
 
-  return { actor, role, setRole, rbacStrict, resolvedByBackend };
+  const setAllowedDomains = useCallback((raw: string) => {
+    const next = normalizeAllowedDomains(raw);
+    setCallerContext({ allowedDomains: next });
+    setAllowedDomainsState(next);
+  }, []);
+
+  return { actor, role, setRole, allowedDomains, setAllowedDomains, resolvedByBackend };
 }

@@ -9,7 +9,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   viewer: 'Viewer',
 };
 
-/** Local mirror of backend PERMISSION_MATRIX. Used until /api/auth/me answers, or when the API is offline. */
+/** Local mirror of backend PERMISSION_MATRIX. Used until /api/context/actor answers, or when the API is offline. */
 const PERMISSION_ROLES: Record<PermissionKey, UserRole[]> = {
   can_view: ['admin', 'maintainer', 'contributor', 'viewer'],
   can_edit_planner: ['admin', 'maintainer', 'contributor'],
@@ -24,7 +24,8 @@ const PERMISSION_ROLES: Record<PermissionKey, UserRole[]> = {
 export function normalizeRole(raw: string | undefined | null): UserRole {
   const value = (raw || '').trim().toLowerCase();
   if (value === 'member') return 'contributor';
-  return (USER_ROLES as string[]).includes(value) ? (value as UserRole) : 'admin';
+  // Same least-privilege default as the backend for a missing/unknown role.
+  return (USER_ROLES as string[]).includes(value) ? (value as UserRole) : 'viewer';
 }
 
 export function permissionsForRole(role: UserRole): PermissionFlags {
@@ -41,9 +42,9 @@ function requiredRolesText(perm: PermissionKey): string {
 
 /** Tooltip shown on a control the active role may not use. */
 export const DENIED_REASONS: Record<PermissionKey, string> = {
-  can_view: 'Viewing requires an authenticated role',
+  can_view: 'Viewing requires a recognized upstream role',
   can_edit_planner: `Read-only for Viewer: editing planner.json requires ${requiredRolesText('can_edit_planner')}`,
-  can_run_pipeline: `Running Stage 1 → 3 requires ${requiredRolesText('can_run_pipeline')}`,
+  can_run_pipeline: `Running the pipeline requires ${requiredRolesText('can_run_pipeline')}`,
   can_edit_profiles: `Editing profiles.yml requires ${requiredRolesText('can_edit_profiles')}`,
   can_init_runtime: `dbt Runtime init requires ${requiredRolesText('can_init_runtime')}`,
   can_request_promotion: `Stage 4 promotion requests require ${requiredRolesText('can_request_promotion')}`,

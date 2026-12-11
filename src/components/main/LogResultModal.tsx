@@ -47,31 +47,31 @@ export const LogResultModal: React.FC<LogResultModalProps> = ({
   const buildCliOutputText = (): string => {
     const sections: string[] = [];
     if (parseOutput) {
-      sections.push(`=== Stage 2: dbt parse stdout ===\n${parseOutput}`);
+      sections.push(`=== Graph: dbt parse stdout ===\n${parseOutput}`);
     }
     if (stage2?.errors?.length) {
-      sections.push(`=== Stage 2 CLI / Graph Errors ===\n${stage2.errors.join('\n\n')}`);
+      sections.push(`=== Graph errors ===\n${stage2.errors.join('\n\n')}`);
     }
     if (healingReport) {
-      sections.push(`=== Bounded Self-Healing Report ===\n${JSON.stringify(healingReport, null, 2)}`);
+      sections.push(`=== dbt parse retry report ===\n${JSON.stringify(healingReport, null, 2)}`);
     }
     if (compileOutput) {
-      sections.push(`=== Stage 3: dbt compile stdout ===\n${compileOutput}`);
+      sections.push(`=== SQL & Tests: dbt compile stdout ===\n${compileOutput}`);
     }
     if (lintViolations && lintViolations.length > 0) {
-      sections.push(`=== Stage 3: SQLGlot AST Linting Violations ===\n${JSON.stringify(lintViolations, null, 2)}`);
+      sections.push(`=== SQL Linter violations ===\n${JSON.stringify(lintViolations, null, 2)}`);
     }
     if (unitTestOutput) {
-      sections.push(`=== Stage 3: dbt test --select test_type:unit stdout ===\n${unitTestOutput}`);
+      sections.push(`=== dbt test --select test_type:unit stdout ===\n${unitTestOutput}`);
     }
     if (stage3?.errors?.length) {
-      sections.push(`=== Stage 3 Execution / Lint Errors ===\n${stage3.errors.join('\n\n')}`);
+      sections.push(`=== SQL & Tests errors ===\n${stage3.errors.join('\n\n')}`);
     }
     if (dbtLogArtifact?.content) {
       sections.push(`=== ${dbtLogArtifact.path} ===\n${dbtLogArtifact.content}`);
     }
     if (sections.length === 0) {
-      return 'No dbt CLI output recorded yet. Run Stage 1 -> 3 to inspect live dbt logs.';
+      return 'No dbt output recorded yet. Press Run to capture dbt logs.';
     }
     return sections.join('\n\n');
   };
@@ -106,7 +106,7 @@ export const LogResultModal: React.FC<LogResultModalProps> = ({
         <div className="ide-modal-header">
           <div className="ide-modal-title" id="log-result-title">
             <Terminal size={16} className="log-modal-icon" />
-            <span>CLI Execution Output &amp; GoF Gate Trace</span>
+            <span>Logs</span>
             {report && (
               <span className={`ide-badge ${report.success ? 'badge-passed' : 'badge-failed'}`}>
                 {report.success ? 'PASSED' : 'FAILED'}
@@ -136,14 +136,14 @@ export const LogResultModal: React.FC<LogResultModalProps> = ({
             className={`log-tab-btn ${activeTab === 'trace' ? 'active' : ''}`}
             onClick={() => setActiveTab('trace')}
           >
-            GoF Chain-of-Responsibility Trace
+            Check trace
           </button>
           <button
             type="button"
             className={`log-tab-btn ${activeTab === 'cli' ? 'active' : ''}`}
             onClick={() => setActiveTab('cli')}
           >
-            dbt parse stdout / dbt.log
+            dbt output
           </button>
           <button
             type="button"
@@ -159,7 +159,7 @@ export const LogResultModal: React.FC<LogResultModalProps> = ({
             <div className="log-trace-list">
               {!report ? (
                 <div className="log-empty-state">
-                  No pipeline run has executed yet. Trigger <strong>Run Stage 1 &rarr; 2</strong> from the top bar.
+                  No run yet. Press <strong>Run</strong> in the header.
                 </div>
               ) : (
                 <>
@@ -218,7 +218,7 @@ export const LogResultModal: React.FC<LogResultModalProps> = ({
               {runtimeConfig ? (
                 <div className="log-stage-card">
                   <div className="log-stage-header">
-                    <strong>Active Runtime Verification ({runtimeConfig.warehouse})</strong>
+                    <strong>Runtime verification ({runtimeConfig.warehouse})</strong>
                     <span className="ide-badge badge-passed">{runtimeConfig.status}</span>
                   </div>
                   <p className="log-runtime-msg">{runtimeConfig.message}</p>
@@ -228,7 +228,7 @@ export const LogResultModal: React.FC<LogResultModalProps> = ({
                 </div>
               ) : (
                 <div className="log-empty-state">
-                  No runtime verification status recorded yet. Open <strong>Runtime Setup</strong> to verify dbt connectivity.
+                  No runtime verification recorded yet. Open <strong>Runtime</strong> from the header to verify dbt.
                 </div>
               )}
             </div>

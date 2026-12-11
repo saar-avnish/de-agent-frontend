@@ -10,74 +10,47 @@
   flex-direction: column;
   overflow: hidden;
   flex-shrink: 0;
+  animation: drawerInLeft 0.16s ease-out;
 }
 
-.ide-sidebar--collapsed {
-  width: 40px;
-  min-width: 40px;
-  max-width: 40px;
-  align-items: center;
-  padding-top: 0.6rem;
+@keyframes drawerInLeft {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
-.sidebar-header {
+.drawer-header {
   flex-shrink: 0;
+  height: var(--pane-toolbar-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.6rem 0.65rem 0.6rem 0.8rem;
+  padding: 0 0.35rem 0 0.8rem;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-secondary);
-}
-
-.sidebar-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
   min-width: 0;
 }
 
-.sidebar-brand-icon {
-  color: var(--accent-sky);
-  flex-shrink: 0;
-}
-
-.sidebar-brand-meta {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.sidebar-brand-title {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar-brand-sub {
-  font-size: 0.66rem;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.sidebar-actions {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.45rem 0.6rem;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.sidebar-action-btn {
-  flex: 1;
+.drawer-title {
   font-size: 0.72rem;
-  padding: 0.28rem 0.5rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.drawer-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 0.2rem;
+  background: var(--border-color);
 }
 
 .file-tree-wrapper {
@@ -166,15 +139,15 @@
 }
 
 .tree-row:hover {
-  background: rgba(56, 189, 248, 0.08);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--text-primary);
 }
 
 .tree-row--file.active {
-  background: rgba(56, 189, 248, 0.15);
-  color: #38bdf8;
-  font-weight: 600;
-  box-shadow: inset 2px 0 0 #38bdf8;
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-weight: 500;
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .tree-chevron {
@@ -188,7 +161,7 @@
 }
 
 .tree-icon--folder {
-  color: #60a5fa;
+  color: var(--text-muted);
 }
 
 .tree-icon--json {
@@ -271,10 +244,3 @@
   }
 }
 
-.sidebar-actions .rbac-locked:has(> .sidebar-action-btn) {
-  flex: 1;
-}
-
-.rbac-locked > .sidebar-action-btn {
-  width: 100%;
-}

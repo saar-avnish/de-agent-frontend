@@ -1,3 +1,4 @@
+import type React from 'react';
 import {
   ActorContext,
   EditorTab,
@@ -26,7 +27,6 @@ export type Stage4Action = 'request' | 'approve' | 'reject';
 /** Stage 4 promotion / approval controls rendered in the diagnostics view. */
 export interface Stage4Controls {
   actor: ActorContext;
-  rbacStrict: boolean;
   busy: Stage4Action | null;
   error: string | null;
   lastRelease: Stage4ApprovalResponse | null;
@@ -47,19 +47,23 @@ export interface EditorProps {
   planner: PlannerContract | null;
   plannerJsonError: string | null;
   report: ExecutionReport | null;
+  /** Transport-level run failure (no report produced), surfaced in Checks. */
+  runError: string | null;
   artifacts: WorkspaceFile[];
   selectedNodeId: string | null;
   focusedModelName: string | null;
   canEditPlanner: boolean;
+  /** Inspector toggle rendered at the end of each view's toolbar. */
+  inspectorToggle: React.ReactNode;
   profiles: ProfilesEditorControls;
   stage4: Stage4Controls;
   onSelectTab: (path: string) => void;
   onCloseTab: (path: string) => void;
   onChangePlannerText: (text: string) => void;
   onFormatPlanner: () => void;
-  onChangeViewMode: (mode: WorkspaceViewMode) => void;
   onChangeLineageSubMode: (subMode: 'project' | 'model') => void;
   onSelectNode: (nodeData: LineageNodeData) => void;
+  onClearSelection: () => void;
   onFocusModelLineage: (modelName: string) => void;
   onOpenLogsModal: () => void;
   onOpenArtifactPath?: (filePath: string) => void;
