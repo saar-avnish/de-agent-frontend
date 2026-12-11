@@ -1,7 +1,5 @@
 import { ExecutionReport, GitOpsPullRequest, PromotionStatus } from '../types';
 
-export const STAGE4_TITLE = 'Production Release';
-
 export function getPromotionStatus(report: ExecutionReport | null): PromotionStatus {
   return (report?.promotion_status as PromotionStatus) || 'NOT_REQUESTED';
 }
@@ -28,9 +26,12 @@ export function getStage4Eligibility(report: ExecutionReport | null): Stage4Elig
   const status = getPromotionStatus(report);
   let requestBlockedReason: string | null = null;
   if (!report) requestBlockedReason = 'Run the pipeline first';
-  else if (!isStage3Verified(report)) requestBlockedReason = 'All checks must pass before promotion';
-  else if (status === 'PENDING_APPROVAL') requestBlockedReason = 'Promotion already awaiting admin approval';
-  else if (status === 'PROMOTED' || status === 'APPROVED') requestBlockedReason = 'Execution already promoted to production';
+  else if (!isStage3Verified(report))
+    requestBlockedReason = 'All checks must pass before promotion';
+  else if (status === 'PENDING_APPROVAL')
+    requestBlockedReason = 'Promotion already awaiting admin approval';
+  else if (status === 'PROMOTED' || status === 'APPROVED')
+    requestBlockedReason = 'Execution already promoted to production';
 
   const approveBlockedReason =
     status === 'PENDING_APPROVAL'
@@ -46,26 +47,6 @@ export function getStage4Eligibility(report: ExecutionReport | null): Stage4Elig
     requestBlockedReason,
     approveBlockedReason,
   };
-}
-
-/** Compact G4 badge label + CSS modifier for the top bar. */
-export function getG4Badge(report: ExecutionReport | null): { label: string; tone: string } {
-  const status = getPromotionStatus(report);
-  if (report?.gate_4 && !report.gate_4.success && status !== 'PROMOTED') {
-    return { label: 'FAILED', tone: 'failed' };
-  }
-  switch (status) {
-    case 'PENDING_APPROVAL':
-      return { label: 'AWAITING', tone: 'awaiting' };
-    case 'APPROVED':
-      return { label: 'APPROVED', tone: 'running' };
-    case 'PROMOTED':
-      return { label: 'PROMOTED', tone: 'passed' };
-    case 'REJECTED':
-      return { label: 'REJECTED', tone: 'failed' };
-    default:
-      return { label: 'PENDING', tone: 'pending' };
-  }
 }
 
 export function getStage4PullRequest(report: ExecutionReport | null): GitOpsPullRequest | null {

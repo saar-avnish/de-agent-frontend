@@ -1,6 +1,6 @@
 import React from 'react';
-import { MainLayout } from './components/main/MainLayout';
-import './App.css';
+import { MainLayout } from './features/workspace';
+import './styles/App.css';
 
 export const App: React.FC = () => {
   return (

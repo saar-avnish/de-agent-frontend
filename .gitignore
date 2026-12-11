@@ -1,5 +1,21 @@
+# dependencies
 node_modules/
+
+# build & test output
 dist/
+coverage/
+*.tsbuildinfo
+
+# local environment (keep the template)
 .env
-.env.local
+.env.*
+!.env.example
+
+# logs & OS/editor noise
+*.log
+npm-debug.log*
 .DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

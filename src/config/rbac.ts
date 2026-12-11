@@ -19,6 +19,11 @@ const PERMISSION_ROLES: Record<PermissionKey, UserRole[]> = {
   can_request_promotion: ['admin', 'maintainer'],
   can_approve_production: ['admin'],
   can_view_unmasked_pii: ['admin', 'maintainer'],
+  can_approve_stage_1: ['admin', 'maintainer', 'contributor'],
+  can_approve_stage_2: ['admin', 'maintainer', 'contributor'],
+  can_approve_stage_3: ['admin', 'maintainer'],
+  can_approve_stage_4: ['admin'],
+  can_edit_schedules: ['admin', 'maintainer'],
 };
 
 export function normalizeRole(raw: string | undefined | null): UserRole {
@@ -50,4 +55,9 @@ export const DENIED_REASONS: Record<PermissionKey, string> = {
   can_request_promotion: `Stage 4 promotion requests require ${requiredRolesText('can_request_promotion')}`,
   can_approve_production: 'Admin role required for production approval',
   can_view_unmasked_pii: `Unmasked PII requires ${requiredRolesText('can_view_unmasked_pii')}`,
+  can_approve_stage_1: 'Requires Contributor, Maintainer or Admin role',
+  can_approve_stage_2: 'Requires Contributor, Maintainer or Admin role',
+  can_approve_stage_3: 'Requires Maintainer or Admin role',
+  can_approve_stage_4: 'Requires Admin role',
+  can_edit_schedules: 'Requires Maintainer or Admin role',
 };

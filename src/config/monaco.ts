@@ -1,5 +1,6 @@
 import type { Monaco } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
+import type { EditorLanguage } from '../types';
 
 export const DE_AGENT_THEME_NAME = 'de-agent-dark';
 
@@ -18,29 +19,28 @@ export function defineDeAgentTheme(monaco: Monaco): void {
       { token: 'tag', foreground: '8b9bfa' },
     ],
     colors: {
-      'editor.background': '#111214',
+      'editor.background': '#0D1017',
       'editor.foreground': '#e3e4e7',
-      'editor.lineHighlightBackground': '#18191d',
+      'editor.lineHighlightBackground': '#141823',
       'editor.selectionBackground': '#5b6cf055',
       'editorLineNumber.foreground': '#4a4d55',
       'editorLineNumber.activeForeground': '#a3a6ad',
       'editorCursor.foreground': '#7c8cf8',
-      'editorGutter.background': '#111214',
+      'editorGutter.background': '#0D1017',
       'editorIndentGuide.background': '#23252a',
       'editorIndentGuide.activeBackground': '#3a3d44',
-      'editorWidget.background': '#16171a',
-      'editorWidget.border': '#2a2c31',
+      'editorWidget.background': '#171B26',
+      'editorWidget.border': '#262B38',
     },
   });
 }
 
-export function getLanguageFromFileName(
-  fileName: string
-): 'json' | 'yaml' | 'sql' | 'plaintext' {
+export function getLanguageFromFileName(fileName: string): EditorLanguage {
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.json')) return 'json';
   if (lower.endsWith('.yml') || lower.endsWith('.yaml')) return 'yaml';
   if (lower.endsWith('.sql')) return 'sql';
+  if (lower.endsWith('.py')) return 'python';
   return 'plaintext';
 }
 

@@ -1,16 +1,29 @@
 {
-  "name": "de-agent-v2-frontend",
+  "name": "de-agent-frontend",
   "private": true,
   "version": "2.0.0",
+  "description": "DE-Agent workbench: planner editor, lineage and pipeline checks UI",
   "type": "module",
+  "engines": {
+    "node": ">=22",
+    "npm": ">=10"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview"
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
-    "@types/dagre": "^0.7.54",
     "dagre": "^0.8.5",
     "lucide-react": "^1.82.0",
     "react": "^18.3.1",
@@ -18,10 +31,25 @@
     "reactflow": "^11.11.4"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/dagre": "^0.7.54",
+    "@types/node": "^22.20.8",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
+    "@vitest/coverage-v8": "^3.2.7",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "jsdom": "^31.2.0",
+    "prettier": "^3.10.2",
     "typescript": "^5.5.3",
-    "vite": "^5.4.1"
+    "typescript-eslint": "^8.75.0",
+    "vite": "^5.4.1",
+    "vitest": "^3.2.7"
   }
 }

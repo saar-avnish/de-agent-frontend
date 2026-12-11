@@ -1,0 +1,536 @@
+/*
+ * Workbench shell: strict 100vw x 100vh, no page scroll. Every flex/grid container sets
+ * min-width/min-height: 0 so children shrink and scroll internally instead of overflowing.
+ */
+.app-shell {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-primary);
+}
+
+/* ------------------------------------------------------------------ header (48px) */
+.app-header {
+  position: relative;
+  z-index: 20;
+  flex: 0 0 var(--header-height);
+  height: var(--header-height);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  padding: 0 0.6rem 0 1rem;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+  min-width: 0;
+  min-height: 0;
+}
+
+.app-header-left,
+.app-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.app-header-right {
+  justify-content: flex-end;
+}
+
+.app-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.app-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background:
+    radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.55), transparent 55%),
+    linear-gradient(135deg, #7c8cf8 0%, #5b6cf0 45%, #22b8cf 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 0 12px rgba(109, 127, 246, 0.35);
+}
+
+.app-wordmark {
+  flex-shrink: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.app-header-divider {
+  flex-shrink: 0;
+  width: 1px;
+  height: 18px;
+  margin: 0 0.25rem;
+  background: var(--border-color);
+}
+
+.files-toggle.is-active {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.app-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  padding-left: 0.25rem;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.app-project-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+.app-project-wh {
+  flex-shrink: 0;
+  padding: 0 0.4rem;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+}
+
+.app-project-dirty {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-amber);
+}
+
+/* Segmented view switcher */
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 26px;
+  padding: 0 0.8rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.seg-btn:hover {
+  color: var(--text-primary);
+}
+
+.seg-dot {
+  width: 6px;
+  height: 6px;
+  margin-left: 0.1rem;
+  border-radius: 50%;
+  background: var(--accent-amber);
+  animation: segPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes segPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.28);
+  }
+}
+
+.seg-btn.is-active {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    inset 0 0 0 1px var(--border-strong);
+}
+
+/* Run split button + mode menu */
+.run-split {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ide-btn.run-btn {
+  padding: 0 0.7rem;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.run-split > .rbac-locked .run-btn,
+.run-split > .run-btn:only-child {
+  border-radius: var(--radius-md);
+}
+
+.run-btn[aria-busy='true'] {
+  opacity: 0.7;
+}
+
+.run-btn-mode {
+  padding: 0 0.3rem;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+.ide-btn.run-caret {
+  width: 24px;
+  padding: 0;
+  margin-left: 1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.run-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  width: 300px;
+  padding: 0.3rem;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  animation: ideModalIn 0.15s ease-out;
+}
+
+.run-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.55rem 0.6rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  transition: background-color 0.15s ease;
+}
+
+.run-menu-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+}
+
+.run-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.run-menu-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: #a9b4fb;
+}
+
+.run-menu-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.run-menu-text strong {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.run-menu-text span {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.run-menu-check {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.icon-btn-count {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 9999px;
+  background: var(--accent-strong);
+  border: 1px solid var(--bg-secondary);
+  color: #fff;
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------ busy bar (3px) */
+.run-bar {
+  position: relative;
+  z-index: 19;
+  flex: 0 0 3px;
+  height: 3px;
+  background: transparent;
+}
+
+.run-bar--active {
+  background: linear-gradient(
+    90deg,
+    rgba(109, 127, 246, 0.15),
+    var(--accent),
+    rgba(109, 127, 246, 0.15)
+  );
+  background-size: 200% 100%;
+  animation: runShimmer 1.1s linear infinite;
+}
+
+@keyframes runShimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.strip-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 24px;
+  padding: 0 0.55rem;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.strip-chip--button {
+  cursor: pointer;
+  max-width: 260px;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.strip-chip--button code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.strip-chip--button:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+/* ------------------------------------------------------------------ body */
+.app-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: row;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ popover */
+.popover-anchor {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 50;
+  width: 300px;
+  max-height: calc(100vh - var(--header-height) - 24px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0.35rem 0;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  animation: ideModalIn 0.15s ease-out;
+}
+
+.popover-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem 0.85rem;
+}
+
+.popover-section + .popover-section {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.popover-section--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.popover-label {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.popover-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.popover-row .text-input {
+  flex: 1;
+}
+
+.popover-field {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.popover-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.72rem;
+}
+
+.popover-meta > div {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.popover-meta dt {
+  color: var(--text-muted);
+}
+
+.popover-meta dd {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.popover-hint {
+  font-size: 0.7rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.popover-error {
+  font-size: 0.7rem;
+  color: #fb7185;
+}
+
+.text-input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 0.55rem;
+  background: var(--bg-editor);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 0.74rem;
+  outline: none;
+}
+
+.text-input:focus {
+  border-color: var(--border-focus);
+}
+
+.text-input--mono {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+select.text-input option {
+  background: var(--bg-panel);
+  color: var(--text-primary);
+}
+
+@media (max-width: 1360px) {
+  .seg-btn {
+    padding: 0 0.65rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-bar--active,
+  .seg-dot,
+  .ide-sidebar,
+  .metadata-sidebar {
+    animation: none;
+  }
+}
